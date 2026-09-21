@@ -29,9 +29,9 @@ export interface PayoutDemoEvent {
   event: string;
   organizer: string;
   eventDate: string;
-  dueDate: string;
-  dueDateISO?: string;
-  holdUntil: string;
+  afterDueDate: string;
+  afterDueDateISO?: string;
+  afterHoldUntil: string;
   eventState: "upcoming" | "active" | "ended" | "cancelled";
   registrations: { total: number; paid: number; pending: number; cancelled: number; refunded: number; disputed: number };
   gross: number;
@@ -49,7 +49,8 @@ export interface PayoutDemoEvent {
   monthlyStatus: MonthlyPayoutStatus;
   reserveRate: number;
   advanceCap: number;
-  issues: PayoutIssue[];
+  afterIssues: PayoutIssue[];
+  monthlyIssues: PayoutIssue[];
   cycles: MonthlyCycle[];
   payoutReference?: string;
   failedReason?: string;
@@ -61,9 +62,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Samoeng Loop Trail Festival",
     organizer: "Mountain Runners TH",
     eventDate: "20 Sep 2026",
-    dueDate: "4 Oct 2026",
-    dueDateISO: "2026-10-04",
-    holdUntil: "4 Oct 2026",
+    afterDueDate: "4 Oct 2026",
+    afterDueDateISO: "2026-10-04",
+    afterHoldUntil: "4 Oct 2026",
     eventState: "ended",
     registrations: { total: 842, paid: 811, pending: 3, cancelled: 12, refunded: 15, disputed: 1 },
     gross: 870400,
@@ -81,8 +82,11 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "true-up",
     reserveRate: 20,
     advanceCap: 800000,
-    issues: [
+    afterIssues: [
       { id: "sm-refund", title: "3 refunds still processing", detail: "Refunds were submitted after race day and remain inside the gateway SLA.", severity: "warning", amount: 4500, owner: "Nina · Finance Ops", due: "23 Sep", resolved: false },
+    ],
+    monthlyIssues: [
+      { id: "sm-refund-monthly", title: "3 refunds still processing", detail: "Refunds remain inside the gateway SLA and are already included in the final true-up exposure.", severity: "warning", amount: 4500, owner: "Nina · Finance Ops", due: "23 Sep", resolved: false },
     ],
     cycles: [
       { id: "sm-jul", label: "Jul 2026", clearedSales: 180000, refunds: 2000, fees: 14500, reserve: 32700, advance: 130800, status: "paid", reference: "SCB-310726-0812" },
@@ -95,9 +99,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Chiang Dao Skyline Ultra",
     organizer: "Mountain Runners TH",
     eventDate: "18 Oct 2026",
-    dueDate: "5 Oct 2026",
-    dueDateISO: "2026-10-05",
-    holdUntil: "1 Nov 2026",
+    afterDueDate: "3 Nov 2026",
+    afterDueDateISO: "2026-11-03",
+    afterHoldUntil: "1 Nov 2026",
     eventState: "active",
     registrations: { total: 615, paid: 589, pending: 14, cancelled: 7, refunded: 5, disputed: 0 },
     gross: 642000,
@@ -115,7 +119,8 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "ready",
     reserveRate: 20,
     advanceCap: 600000,
-    issues: [],
+    afterIssues: [],
+    monthlyIssues: [],
     cycles: [
       { id: "cd-aug", label: "Aug 2026", clearedSales: 210000, refunds: 2000, fees: 16500, reserve: 38300, advance: 153200, status: "paid", reference: "SCB-310826-0721" },
       { id: "cd-sep", label: "Sep 2026", clearedSales: 265000, refunds: 3500, fees: 20900, reserve: 48120, advance: 192480, status: "ready" },
@@ -126,9 +131,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Doi Inthanon Mountain Race",
     organizer: "Northern Peaks Club",
     eventDate: "12 Sep 2026",
-    dueDate: "26 Sep 2026",
-    dueDateISO: "2026-09-26",
-    holdUntil: "26 Sep 2026",
+    afterDueDate: "26 Sep 2026",
+    afterDueDateISO: "2026-09-26",
+    afterHoldUntil: "26 Sep 2026",
     eventState: "ended",
     registrations: { total: 1032, paid: 984, pending: 0, cancelled: 22, refunded: 21, disputed: 5 },
     gross: 1280000,
@@ -146,9 +151,13 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "blocked",
     reserveRate: 25,
     advanceCap: 950000,
-    issues: [
+    afterIssues: [
       { id: "di-reconcile", title: "Gateway total differs by ฿7,600", detail: "Five card transactions have no matching registration record.", severity: "blocking", amount: 7600, owner: "Bank · Finance Ops", due: "Today", resolved: false },
       { id: "di-dispute", title: "5 active payment disputes", detail: "The acquiring bank has not completed its chargeback review.", severity: "blocking", amount: 18700, owner: "Nina · Finance Ops", due: "24 Sep", resolved: false },
+    ],
+    monthlyIssues: [
+      { id: "di-reconcile-monthly", title: "Gateway total differs by ฿7,600", detail: "Five card transactions have no matching registration record for the September cycle.", severity: "blocking", amount: 7600, owner: "Bank · Finance Ops", due: "Today", resolved: false },
+      { id: "di-dispute-monthly", title: "5 active payment disputes", detail: "The acquiring bank has not completed its chargeback review; the monthly advance remains blocked.", severity: "blocking", amount: 18700, owner: "Nina · Finance Ops", due: "24 Sep", resolved: false },
     ],
     cycles: [
       { id: "di-jul", label: "Jul 2026", clearedSales: 340000, refunds: 9000, fees: 26900, reserve: 76025, advance: 228075, status: "paid", reference: "KBNK-310726-9910" },
@@ -161,9 +170,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Khao Yai Night Trail",
     organizer: "Wild Path Events",
     eventDate: "5 Sep 2026",
-    dueDate: "20 Sep 2026",
-    dueDateISO: "2026-09-20",
-    holdUntil: "19 Sep 2026",
+    afterDueDate: "20 Sep 2026",
+    afterDueDateISO: "2026-09-20",
+    afterHoldUntil: "19 Sep 2026",
     eventState: "ended",
     registrations: { total: 456, paid: 438, pending: 0, cancelled: 8, refunded: 10, disputed: 0 },
     gross: 474000,
@@ -181,7 +190,8 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "paid",
     reserveRate: 15,
     advanceCap: 400000,
-    issues: [],
+    afterIssues: [],
+    monthlyIssues: [],
     cycles: [
       { id: "ky-aug", label: "Aug 2026", clearedSales: 390000, refunds: 8000, fees: 31000, reserve: 52650, advance: 298350, status: "paid", reference: "BBL-310826-3381" },
     ],
@@ -191,9 +201,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Mae Hong Son Ridge Run",
     organizer: "Mae Hong Son Outdoor",
     eventDate: "22 Nov 2026",
-    dueDate: "6 Dec 2026",
-    dueDateISO: "2026-12-06",
-    holdUntil: "6 Dec 2026",
+    afterDueDate: "6 Dec 2026",
+    afterDueDateISO: "2026-12-06",
+    afterHoldUntil: "6 Dec 2026",
     eventState: "upcoming",
     registrations: { total: 284, paid: 251, pending: 22, cancelled: 7, refunded: 4, disputed: 0 },
     gross: 301200,
@@ -211,7 +221,8 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "open",
     reserveRate: 20,
     advanceCap: 260000,
-    issues: [],
+    afterIssues: [],
+    monthlyIssues: [],
     cycles: [{ id: "mhs-sep", label: "Sep 2026", clearedSales: 142000, refunds: 2100, fees: 11100, reserve: 25760, advance: 103040, status: "open" }],
   },
   {
@@ -219,9 +230,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Phuket Jungle Trail",
     organizer: "Andaman Endurance",
     eventDate: "24 Aug 2026",
-    dueDate: "7 Sep 2026",
-    dueDateISO: "2026-09-07",
-    holdUntil: "7 Sep 2026",
+    afterDueDate: "7 Sep 2026",
+    afterDueDateISO: "2026-09-07",
+    afterHoldUntil: "7 Sep 2026",
     eventState: "ended",
     registrations: { total: 392, paid: 380, pending: 0, cancelled: 5, refunded: 7, disputed: 0 },
     gross: 405000,
@@ -239,7 +250,8 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "settled",
     reserveRate: 15,
     advanceCap: 350000,
-    issues: [],
+    afterIssues: [],
+    monthlyIssues: [],
     cycles: [
       { id: "pj-jul", label: "Jul 2026", clearedSales: 195000, refunds: 3000, fees: 15300, reserve: 26505, advance: 150195, status: "paid", reference: "SCB-310726-6150" },
       { id: "pj-aug", label: "Aug 2026", clearedSales: 190000, refunds: 4700, fees: 14900, reserve: 25560, advance: 144840, status: "paid", reference: "SCB-310826-7228" },
@@ -251,9 +263,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Pai Canyon Challenge",
     organizer: "Northwest Trail Collective",
     eventDate: "30 Aug 2026",
-    dueDate: "13 Sep 2026",
-    dueDateISO: "2026-09-13",
-    holdUntil: "13 Sep 2026",
+    afterDueDate: "13 Sep 2026",
+    afterDueDateISO: "2026-09-13",
+    afterHoldUntil: "13 Sep 2026",
     eventState: "ended",
     registrations: { total: 338, paid: 324, pending: 0, cancelled: 6, refunded: 8, disputed: 0 },
     gross: 358000,
@@ -271,7 +283,8 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "ready",
     reserveRate: 20,
     advanceCap: 300000,
-    issues: [{ id: "pc-transfer", title: "Bank transfer was rejected", detail: "The receiving bank returned transfer code AC04. Confirm the account before retrying.", severity: "blocking", owner: "Bank · Finance Ops", due: "Today", resolved: false }],
+    afterIssues: [{ id: "pc-transfer", title: "Bank transfer was rejected", detail: "The receiving bank returned transfer code AC04. Confirm the account before retrying.", severity: "blocking", owner: "Bank · Finance Ops", due: "Today", resolved: false }],
+    monthlyIssues: [],
     cycles: [{ id: "pc-aug", label: "Aug 2026", clearedSales: 315000, refunds: 7200, fees: 24800, reserve: 56600, advance: 226400, status: "ready" }],
     failedReason: "Receiving account closed (AC04)",
   },
@@ -280,9 +293,9 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     event: "Krabi Coast Ultra",
     organizer: "Andaman Endurance",
     eventDate: "15 Nov 2026",
-    dueDate: "Recovery due 30 Sep",
-    dueDateISO: "2026-09-30",
-    holdUntil: "—",
+    afterDueDate: "Refund review 30 Sep",
+    afterDueDateISO: "2026-09-30",
+    afterHoldUntil: "Pending refund completion",
     eventState: "cancelled",
     registrations: { total: 517, paid: 488, pending: 0, cancelled: 29, refunded: 214, disputed: 2 },
     gross: 512000,
@@ -300,8 +313,11 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyStatus: "recovery",
     reserveRate: 25,
     advanceCap: 380000,
-    issues: [
-      { id: "kc-cancel", title: "Cancelled event requires recovery", detail: "Advances exceed the revised organizer entitlement after mass refunds.", severity: "blocking", amount: 75300, owner: "Mek · Finance Lead", due: "30 Sep", resolved: false },
+    afterIssues: [
+      { id: "kc-cancel-refunds", title: "Cancelled event refund reconciliation", detail: "Confirm attendee refunds, disputes, and the remaining organizer balance before releasing any settlement.", severity: "blocking", amount: 42000, owner: "Nina · Finance Ops", due: "30 Sep", resolved: false },
+    ],
+    monthlyIssues: [
+      { id: "kc-cancel-recovery", title: "Cancelled event requires advance recovery", detail: "Monthly advances exceed the revised organizer entitlement after mass refunds.", severity: "blocking", amount: 75300, owner: "Mek · Finance Lead", due: "30 Sep", resolved: false },
     ],
     cycles: [
       { id: "kc-jul", label: "Jul 2026", clearedSales: 270000, refunds: 6000, fees: 21000, reserve: 60750, advance: 182250, status: "paid", reference: "SCB-310726-3077" },
@@ -333,8 +349,11 @@ export const monthlyCycleAmounts = (cycle: MonthlyCycle, reserveRate: number) =>
 
 const DEMO_TODAY = new Date("2026-09-21T00:00:00Z");
 
+export const payoutIssues = (event: PayoutDemoEvent, mode: "after-event" | "monthly") =>
+  mode === "after-event" ? event.afterIssues : event.monthlyIssues;
+
 export const overdueDays = (event: PayoutDemoEvent) => {
-  if (!event.dueDateISO || event.afterStatus === "paid" || event.afterStatus === "upcoming" || event.afterStatus === "hold") return 0;
-  const due = new Date(`${event.dueDateISO}T00:00:00Z`);
+  if (!event.afterDueDateISO || event.afterStatus === "paid" || event.afterStatus === "upcoming" || event.afterStatus === "hold") return 0;
+  const due = new Date(`${event.afterDueDateISO}T00:00:00Z`);
   return Math.max(0, Math.floor((DEMO_TODAY.getTime() - due.getTime()) / 86_400_000));
 };

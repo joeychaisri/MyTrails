@@ -80,7 +80,7 @@ doesn't have).
   `/organizer/admin?page=financials`. With no `workflow` query it opens an A/B
   model-selection gateway. The `after-event` and `monthly` views are complete
   interactive mock operations built from `src/data/payoutDemoData.ts`; their state
-  persists only in browser localStorage under `mytrails-payout-workflow-demo-v3`
+  persists only in browser localStorage under `mytrails-payout-workflow-demo-v4`
   and can be reset in the UI. `current` is the existing data-backed UI and the
   only view that can record a real payout. A selected view is shareable with
   `&workflow=after-event|monthly|current`; payout records can also be linked with

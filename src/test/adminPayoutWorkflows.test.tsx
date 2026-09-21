@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
+import { payoutDemoEvents, payoutIssues } from "@/data/payoutDemoData";
 import AdminFinancials from "@/views/admin/AdminFinancials";
 
 const onMarkPaid = vi.fn();
@@ -66,7 +67,7 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     runConfirmedAction(/record monthly transfer/i);
 
     expect(screen.getByText("Monthly advance statement")).toBeInTheDocument();
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v3")).toContain("KBNK");
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v4")).toContain("KBNK");
     expect(onMarkPaid).not.toHaveBeenCalled();
   });
 
@@ -94,6 +95,36 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     expect(heldRecord).not.toBeNull();
     expect(within(heldRecord!).getByText("Event ended")).toBeInTheDocument();
     expect(within(heldRecord!).getByText("Refund hold")).toBeInTheDocument();
+  });
+
+  it("keeps Option A dates and exceptions specific to pay-after-event", () => {
+    renderFinancials("after-event");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Chiang Dao Skyline Ultra/i })[0]);
+    expect(screen.getByText(/Due 3 Nov 2026/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Due 5 Oct 2026/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Back to settlements/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Krabi Coast Ultra/i })[0]);
+
+    expect(screen.getByText(/Confirm attendee refunds, disputes, and the remaining organizer balance/i)).toBeInTheDocument();
+    expect(screen.queryByText(/advance recovery/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/monthly advances/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps monthly advance recovery out of Option A and preserves it independently", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Final settlement/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Krabi Coast Ultra/i })[0]);
+
+    expect(screen.getByText(/Monthly advances exceed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/remaining organizer balance/i)).not.toBeInTheDocument();
+
+    const krabi = payoutDemoEvents.find((event) => event.id === "krabi-coast");
+    expect(krabi).toBeDefined();
+    expect(payoutIssues(krabi!, "after-event").map((issue) => issue.title)).toEqual(["Cancelled event refund reconciliation"]);
+    expect(payoutIssues(krabi!, "monthly").map((issue) => issue.title)).toEqual(["Cancelled event requires advance recovery"]);
   });
 
   it("calculates final true-up without adding reserve twice", () => {
@@ -161,6 +192,6 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     fireEvent.change(screen.getByPlaceholderText(/Reason for changing reserve policy/i), { target: { value: "Higher late-refund exposure" } });
     fireEvent.click(screen.getByRole("button", { name: /Apply proposed reserve/i }));
 
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v3")).toContain('"reserveRate":25');
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v4")).toContain('"reserveRate":25');
   });
 });
