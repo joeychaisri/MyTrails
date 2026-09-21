@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -18,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeftRight, Banknote, Database, Landmark, Receipt, Search, Wallet } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Banknote, CalendarClock, Database, Landmark, Receipt, Search, ShieldCheck, Wallet } from "lucide-react";
 import StatsCard from "@/components/StatsCard";
 import { Badge } from "@/components/ui/badge";
 import { Event } from "@/data/mockData";
@@ -40,7 +41,7 @@ interface AdminFinancialsProps {
 }
 
 export type AdminFinanceTab = "queue" | "paid" | "refunds";
-export type AdminPayoutWorkflow = PayoutWorkflowMode | "current";
+export type AdminPayoutWorkflow = PayoutWorkflowMode | "current" | "select";
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", minimumFractionDigits: 0 }).format(amount);
@@ -274,11 +275,13 @@ const LiveFinancials = ({
 };
 
 const workflowChoices: Array<{
-  id: AdminPayoutWorkflow;
+  id: PayoutWorkflowMode;
   title: string;
   description: string;
   badge: string;
   icon: typeof Banknote;
+  timeline: string[];
+  benefits: string[];
 }> = [
   {
     id: "after-event",
@@ -286,6 +289,8 @@ const workflowChoices: Array<{
     description: "Final payout after the event and refund hold",
     badge: "Recommended MVP",
     icon: Banknote,
+    timeline: ["Event ends", "14-day hold", "Finance review", "One final transfer"],
+    benefits: ["Lowest refund and overpayment risk", "One payout record per event", "Simpler finance operation"],
   },
   {
     id: "monthly",
@@ -293,13 +298,8 @@ const workflowChoices: Array<{
     description: "Advances with reserve and final true-up",
     badge: "Higher complexity",
     icon: ArrowLeftRight,
-  },
-  {
-    id: "current",
-    title: "Current UI",
-    description: "Existing payout queue connected to app data",
-    badge: "Live actions",
-    icon: Database,
+    timeline: ["Month closes", "Advance paid", "Repeat monthly", "Final true-up"],
+    benefits: ["Faster organizer cash flow", "Reserve manages refund exposure", "Recurring payout history"],
   },
 ];
 
@@ -310,7 +310,7 @@ const AdminFinancials = ({
   onMarkPaid,
   initialTab = "queue",
   initialConfirmEventId,
-  initialWorkflow = "after-event",
+  initialWorkflow = "select",
   onWorkflowChange,
 }: AdminFinancialsProps) => {
   const [workflow, setWorkflow] = useState<AdminPayoutWorkflow>(initialWorkflow);
@@ -322,20 +322,48 @@ const AdminFinancials = ({
     onWorkflowChange?.(nextWorkflow);
   };
 
+  if (workflow === "select") {
+    return (
+      <div className="mx-auto max-w-6xl space-y-8 py-2">
+        <div className="max-w-3xl">
+          <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">PO decision preview</Badge><Badge variant="secondary">Interactive mock data</Badge></div>
+          <h2 className="mt-4 text-3xl font-bold tracking-tight">Choose an organizer payout model</h2>
+          <p className="mt-3 text-base leading-7 text-muted-foreground">Explore each complete Finance workflow using the same events and amounts. The dashboards, calculations, operational risks, and organizer statements change to match the selected model.</p>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          {workflowChoices.map((choice) => {
+            const Icon = choice.icon;
+            return (
+              <Card key={choice.id} className="overflow-hidden transition-shadow hover:shadow-lg">
+                <CardHeader className="border-b border-border bg-muted/20">
+                  <div className="flex items-start justify-between gap-4"><span className="rounded-xl bg-primary/10 p-3 text-primary"><Icon className="h-6 w-6" /></span><Badge className={choice.id === "after-event" ? "bg-success text-success-foreground" : "bg-warning text-warning-foreground"}>{choice.badge}</Badge></div>
+                  <CardTitle className="mt-4 text-2xl">{choice.title}</CardTitle>
+                  <CardDescription className="text-sm leading-6">{choice.description}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-6 p-6">
+                  <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Operating timeline</p><div className="mt-3 flex items-center gap-1 overflow-x-auto pb-1">{choice.timeline.map((item, index) => <div key={item} className="flex shrink-0 items-center gap-1"><span className="rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-medium">{item}</span>{index < choice.timeline.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />}</div>)}</div></div>
+                  <div className="space-y-3">{choice.benefits.map((benefit) => <div key={benefit} className="flex items-center gap-2 text-sm"><ShieldCheck className="h-4 w-4 shrink-0 text-success" />{benefit}</div>)}</div>
+                  <Button className="w-full" size="lg" onClick={() => selectWorkflow(choice.id)}>Explore {choice.title}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+
+        <Card><CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs text-muted-foreground">Primary work unit</p><p className="mt-1 font-semibold">Event vs monthly cycle</p></div><div><p className="text-xs text-muted-foreground">Transfer frequency</p><p className="mt-1 font-semibold">Once vs recurring</p></div><div><p className="text-xs text-muted-foreground">Refund risk</p><p className="mt-1 font-semibold">Low vs reserve-managed</p></div><div><p className="text-xs text-muted-foreground">Final reconciliation</p><p className="mt-1 font-semibold">Direct vs true-up</p></div></CardContent></Card>
+
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-5 text-center sm:flex-row sm:text-left"><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4" />Demo data is saved in this browser only. No Supabase records are changed.</div><Button variant="ghost" size="sm" onClick={() => selectWorkflow("current")}><Database className="mr-2 h-4 w-4" />Open current Financials</Button></div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <section aria-labelledby="payout-workflow-heading" className="space-y-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="payout-workflow-heading" className="text-lg font-semibold">Organizer payout workflow</h2>
-            <Badge variant="outline">PO decision preview</Badge>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Compare both proposed workflows inside the real Admin layout. Only Current UI uses app data or can record a payout.
-          </p>
-        </div>
-
-        <div className="grid gap-3 lg:grid-cols-3" role="tablist" aria-label="Payout workflow views">
+        <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div><div className="flex flex-wrap items-center gap-2"><h2 id="payout-workflow-heading" className="text-lg font-semibold">Payout model preview</h2><Badge variant="outline">PO decision</Badge></div><p className="mt-1 text-sm text-muted-foreground">Switch models to compare the full operational journey using the same mock events.</p></div>
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Payout workflow views">
           {workflowChoices.map((choice) => {
             const Icon = choice.icon;
             const selected = workflow === choice.id;
@@ -346,19 +374,21 @@ const AdminFinancials = ({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => selectWorkflow(choice.id)}
-                className={`rounded-xl border p-4 text-left transition-colors ${selected ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-border bg-card hover:bg-muted/40"}`}
+                className={`rounded-lg border px-3 py-2 text-left transition-colors ${selected ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted/40"}`}
               >
                 <div className="flex items-start gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted"><Icon className="h-5 w-5" /></span>
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-semibold">{choice.title}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{choice.description}</p>
-                    <Badge variant="secondary" className="mt-3">{choice.badge}</Badge>
+                    <p className="text-sm font-semibold">{choice.title}</p>
+                    <p className="text-xs text-muted-foreground">{choice.description}</p>
                   </div>
                 </div>
               </button>
             );
           })}
+          <Button variant={workflow === "current" ? "default" : "ghost"} size="sm" onClick={() => selectWorkflow("current")}><Database className="mr-2 h-4 w-4" />Current UI</Button>
+          <Button variant="ghost" size="sm" onClick={() => selectWorkflow("select")}>Compare models</Button>
+          </div>
         </div>
       </section>
 

@@ -73,7 +73,7 @@ const AdminDashboard = () => {
       ? legacyPage
       : "overview";
   const queryWorkflow = searchParams.get("workflow");
-  const payoutWorkflow: AdminPayoutWorkflow = isPayoutWorkflow(queryWorkflow) ? queryWorkflow : "after-event";
+  const payoutWorkflow: AdminPayoutWorkflow = isPayoutWorkflow(queryWorkflow) ? queryWorkflow : "select";
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const selectPage = (page: AdminPage) => {
@@ -86,7 +86,8 @@ const AdminDashboard = () => {
   const selectPayoutWorkflow = (workflow: AdminPayoutWorkflow) => {
     const next = new URLSearchParams(searchParams);
     next.set("page", "financials");
-    next.set("workflow", workflow);
+    if (workflow === "select") next.delete("workflow");
+    else next.set("workflow", workflow);
     setSearchParams(next, { replace: true });
   };
 
@@ -128,7 +129,7 @@ const AdminDashboard = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen overflow-x-hidden bg-background">
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 bg-foreground/20 lg:hidden" onClick={() => setSidebarOpen(false)} />
@@ -170,7 +171,7 @@ const AdminDashboard = () => {
       </aside>
 
       {/* Main Area */}
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Nav */}
         <nav className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <div className="flex h-16 items-center justify-between px-4 sm:px-6">
@@ -216,7 +217,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6">{renderPage()}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6">{renderPage()}</main>
       </div>
     </div>
   );

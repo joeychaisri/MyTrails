@@ -77,9 +77,12 @@ doesn't have).
   until the PO selects a policy. Share the decision overview through the short Caddy
   redirect `/journey/payout-options`.
 - **Admin Financials payout preview** lives inside the real Admin shell at
-  `/organizer/admin?page=financials`. The `after-event` and `monthly` views are
-  interactive local-state mockups only; `current` is the existing data-backed UI
-  and the only view that can record a payout. The selected view is shareable with
+  `/organizer/admin?page=financials`. With no `workflow` query it opens an A/B
+  model-selection gateway. The `after-event` and `monthly` views are complete
+  interactive mock operations built from `src/data/payoutDemoData.ts`; their state
+  persists only in browser localStorage under `mytrails-payout-workflow-demo-v2`
+  and can be reset in the UI. `current` is the existing data-backed UI and the
+  only view that can record a real payout. A selected view is shareable with
   `&workflow=after-event|monthly|current`.
 - MDX docs pages: use **HTML `<table>`**, not GFM markdown tables (Storybook MDX won't render pipe tables).
 
