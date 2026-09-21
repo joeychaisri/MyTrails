@@ -1,5 +1,6 @@
 export type AfterEventStatus = "upcoming" | "hold" | "blocked" | "review" | "approval" | "returned" | "ready" | "paid" | "failed";
-export type MonthlyPayoutStatus = "open" | "blocked" | "review" | "approval" | "ready" | "paid" | "true-up" | "true-up-approval" | "settled" | "recovery" | "recovery-open" | "recovery-partial" | "recovered";
+export type MonthlyCycleStatus = "open" | "blocked" | "review" | "approval" | "returned" | "ready" | "failed" | "paid";
+export type MonthlyPayoutStatus = "open" | "blocked" | "review" | "approval" | "ready" | "paid" | "true-up" | "true-up-approval" | "true-up-returned" | "true-up-ready" | "true-up-failed" | "settled" | "recovery" | "recovery-open" | "recovery-partial" | "recovered";
 export type PayoutDemoActor = "operator" | "approver";
 
 export interface PayoutActivity {
@@ -21,11 +22,25 @@ export interface AfterEventSnapshot {
   submittedBy: string;
 }
 
+export interface MonthlyPayoutSnapshot {
+  id: string;
+  amount: number;
+  clearedSales: number;
+  refunds: number;
+  fees: number;
+  reserve: number;
+  previousAdvances: number;
+  bank: string;
+  submittedAt: string;
+  submittedBy: string;
+}
+
 export interface PayoutIssue {
   id: string;
   title: string;
   detail: string;
   severity: "blocking" | "warning" | "info";
+  scope?: "Jul 2026" | "Aug 2026" | "Sep 2026" | "Final settlement";
   amount?: number;
   owner: string;
   due: string;
@@ -44,8 +59,16 @@ export interface MonthlyCycle {
   fees: number;
   reserve: number;
   advance: number;
-  status: "open" | "blocked" | "review" | "approval" | "ready" | "paid";
+  status: MonthlyCycleStatus;
+  dueDate?: string;
   reference?: string;
+  snapshot?: MonthlyPayoutSnapshot;
+  returnReason?: string;
+  approvedAt?: string;
+  transferProof?: string;
+  transferDate?: string;
+  failedReason?: string;
+  activity?: PayoutActivity[];
 }
 
 export interface PayoutDemoEvent {
@@ -85,6 +108,16 @@ export interface PayoutDemoEvent {
   afterTransferDate?: string;
   organizerNotifiedAt?: string;
   afterActivity?: PayoutActivity[];
+  monthlyFinalSnapshot?: MonthlyPayoutSnapshot;
+  monthlyReturnReason?: string;
+  monthlyApprovedAt?: string;
+  monthlyFinalReference?: string;
+  monthlyTransferProof?: string;
+  monthlyTransferDate?: string;
+  monthlyOrganizerNotifiedAt?: string;
+  monthlyActivity?: PayoutActivity[];
+  recoveryPlan?: string;
+  recoveryRecoveredAmount?: number;
 }
 
 export const payoutDemoEvents: PayoutDemoEvent[] = [
@@ -117,12 +150,12 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
       { id: "sm-refund", title: "3 refunds still processing", detail: "Refunds were submitted after race day and remain inside the gateway SLA.", severity: "warning", amount: 4500, owner: "Nina · Finance Ops", due: "23 Sep", resolved: false },
     ],
     monthlyIssues: [
-      { id: "sm-refund-monthly", title: "3 refunds still processing", detail: "Refunds remain inside the gateway SLA and are already included in the final true-up exposure.", severity: "warning", amount: 4500, owner: "Nina · Finance Ops", due: "23 Sep", resolved: false },
+      { id: "sm-refund-monthly", title: "3 refunds still processing", detail: "Refunds remain inside the gateway SLA and are already included in the final true-up exposure.", severity: "warning", scope: "Final settlement", amount: 4500, owner: "Nina · Finance Ops", due: "23 Sep", resolved: false },
     ],
     cycles: [
       { id: "sm-jul", label: "Jul 2026", clearedSales: 180000, refunds: 2000, fees: 14500, reserve: 32700, advance: 130800, status: "paid", reference: "SCB-310726-0812" },
       { id: "sm-aug", label: "Aug 2026", clearedSales: 320000, refunds: 6000, fees: 25120, reserve: 57776, advance: 231104, status: "paid", reference: "SCB-310826-1024" },
-      { id: "sm-sep", label: "Sep 2026", clearedSales: 245000, refunds: 7300, fees: 19788, reserve: 43582, advance: 174330, status: "paid", reference: "SCB-190926-1842" },
+      { id: "sm-sep", label: "Sep 2026", clearedSales: 245000, refunds: 7300, fees: 19788, reserve: 43582, advance: 174330, status: "paid", dueDate: "30 Sep 2026", reference: "SCB-190926-1842", snapshot: { id: "ADV-SM-SEP-01", amount: 174330, clearedSales: 245000, refunds: 7300, fees: 19788, reserve: 43582, previousAdvances: 361904, bank: "SCB ···441-2", submittedAt: "18 Sep 2026, 09:10", submittedBy: "Nina · Finance Operator" }, approvedAt: "18 Sep 2026, 14:06", transferProof: "SCB-advance-sep.pdf", transferDate: "19 Sep 2026, 18:42", activity: [{ id: "sm-sep-paid", title: "Monthly advance transferred", detail: "SCB-190926-1842 confirmed with bank evidence.", actor: "Nina · Finance Operator", at: "19 Sep 2026, 18:42", tone: "success" }] },
     ],
   },
   {
@@ -154,7 +187,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyIssues: [],
     cycles: [
       { id: "cd-aug", label: "Aug 2026", clearedSales: 210000, refunds: 2000, fees: 16500, reserve: 38300, advance: 153200, status: "paid", reference: "SCB-310826-0721" },
-      { id: "cd-sep", label: "Sep 2026", clearedSales: 265000, refunds: 3500, fees: 20900, reserve: 48120, advance: 192480, status: "ready" },
+      { id: "cd-sep", label: "Sep 2026", clearedSales: 265000, refunds: 3500, fees: 20900, reserve: 48120, advance: 192480, status: "ready", dueDate: "30 Sep 2026", snapshot: { id: "ADV-CD-SEP-01", amount: 192480, clearedSales: 265000, refunds: 3500, fees: 20900, reserve: 48120, previousAdvances: 153200, bank: "SCB ···441-2", submittedAt: "21 Sep 2026, 08:45", submittedBy: "Nina · Finance Operator" }, approvedAt: "21 Sep 2026, 11:18", activity: [{ id: "cd-sep-approved", title: "Monthly advance approved", detail: "ADV-CD-SEP-01 approved for transfer.", actor: "Mek · Finance Lead", at: "21 Sep 2026, 11:18", tone: "success" }] },
     ],
   },
   {
@@ -187,13 +220,13 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
       { id: "di-dispute", title: "5 active payment disputes", detail: "The acquiring bank has not completed its chargeback review.", severity: "blocking", amount: 18700, owner: "Nina · Finance Ops", due: "24 Sep", resolved: false },
     ],
     monthlyIssues: [
-      { id: "di-reconcile-monthly", title: "Gateway total differs by ฿7,600", detail: "Five card transactions have no matching registration record for the September cycle.", severity: "blocking", amount: 7600, owner: "Bank · Finance Ops", due: "Today", resolved: false },
-      { id: "di-dispute-monthly", title: "5 active payment disputes", detail: "The acquiring bank has not completed its chargeback review; the monthly advance remains blocked.", severity: "blocking", amount: 18700, owner: "Nina · Finance Ops", due: "24 Sep", resolved: false },
+      { id: "di-reconcile-monthly", title: "Gateway total differs by ฿7,600", detail: "Five card transactions have no matching registration record for the September cycle.", severity: "blocking", scope: "Sep 2026", amount: 7600, owner: "Bank · Finance Ops", due: "Today", resolved: false },
+      { id: "di-dispute-monthly", title: "5 active payment disputes", detail: "The acquiring bank has not completed its chargeback review; the monthly advance remains blocked.", severity: "blocking", scope: "Sep 2026", amount: 18700, owner: "Nina · Finance Ops", due: "24 Sep", resolved: false },
     ],
     cycles: [
       { id: "di-jul", label: "Jul 2026", clearedSales: 340000, refunds: 9000, fees: 26900, reserve: 76025, advance: 228075, status: "paid", reference: "KBNK-310726-9910" },
       { id: "di-aug", label: "Aug 2026", clearedSales: 465000, refunds: 14000, fees: 36800, reserve: 103550, advance: 310650, status: "paid", reference: "KBNK-310826-2201" },
-      { id: "di-sep", label: "Sep 2026", clearedSales: 310000, refunds: 19600, fees: 24500, reserve: 66475, advance: 199425, status: "blocked" },
+      { id: "di-sep", label: "Sep 2026", clearedSales: 310000, refunds: 19600, fees: 24500, reserve: 66475, advance: 199425, status: "blocked", dueDate: "30 Sep 2026" },
     ],
   },
   {
@@ -260,7 +293,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     advanceCap: 260000,
     afterIssues: [],
     monthlyIssues: [],
-    cycles: [{ id: "mhs-sep", label: "Sep 2026", clearedSales: 142000, refunds: 2100, fees: 11100, reserve: 25760, advance: 103040, status: "open" }],
+    cycles: [{ id: "mhs-sep", label: "Sep 2026", clearedSales: 142000, refunds: 2100, fees: 11100, reserve: 25760, advance: 103040, status: "open", dueDate: "30 Sep 2026" }],
   },
   {
     id: "huai-nam-dang",
@@ -289,7 +322,10 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     advanceCap: 500000,
     afterIssues: [],
     monthlyIssues: [],
-    cycles: [{ id: "hn-aug", label: "Aug 2026", clearedSales: 420000, refunds: 9000, fees: 33000, reserve: 75600, advance: 302400, status: "paid", reference: "KBNK-310826-5421" }],
+    cycles: [
+      { id: "hn-aug", label: "Aug 2026", clearedSales: 420000, refunds: 9000, fees: 33000, reserve: 75600, advance: 302400, status: "paid", reference: "KBNK-310826-5421" },
+      { id: "hn-sep", label: "Sep 2026", clearedSales: 100000, refunds: 3200, fees: 7800, reserve: 17800, advance: 71200, status: "review", dueDate: "30 Sep 2026", activity: [{ id: "hn-sep-closed", title: "September cycle closed", detail: "Cleared gateway transactions were frozen for finance review.", actor: "System", at: "21 Sep 2026, 00:05", tone: "success" }] },
+    ],
     afterActivity: [
       { id: "hn-hold", title: "Refund hold completed", detail: "The 14-day protection period ended with no new blocking refunds.", actor: "System", at: "20 Sep 2026, 00:01", tone: "success" },
     ],
@@ -321,7 +357,10 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     advanceCap: 650000,
     afterIssues: [],
     monthlyIssues: [],
-    cycles: [{ id: "dt-aug", label: "Aug 2026", clearedSales: 510000, refunds: 11000, fees: 40200, reserve: 91760, advance: 367040, status: "paid", reference: "KTB-310826-4470" }],
+    cycles: [
+      { id: "dt-aug", label: "Aug 2026", clearedSales: 510000, refunds: 11000, fees: 40200, reserve: 91760, advance: 367040, status: "paid", reference: "KTB-310826-4470" },
+      { id: "dt-sep", label: "Sep 2026", clearedSales: 160000, refunds: 4200, fees: 12600, reserve: 28640, advance: 114560, status: "approval", dueDate: "30 Sep 2026", snapshot: { id: "ADV-DT-SEP-01", amount: 114560, clearedSales: 160000, refunds: 4200, fees: 12600, reserve: 28640, previousAdvances: 367040, bank: "Krungthai ···817-6", submittedAt: "21 Sep 2026, 09:32", submittedBy: "Nina · Finance Operator" }, activity: [{ id: "dt-sep-submitted", title: "Monthly advance submitted", detail: "ADV-DT-SEP-01 locked at ฿114,560.", actor: "Nina · Finance Operator", at: "21 Sep 2026, 09:32" }] },
+    ],
     afterSnapshot: { id: "SET-DT-2026-01", amount: 657200, gross: 735000, deductions: 77800, bank: "Krungthai ···817-6", submittedAt: "21 Sep 2026, 09:20", submittedBy: "Nina · Finance Operator" },
     afterActivity: [
       { id: "dt-submitted", title: "Submitted for approval", detail: "Calculation snapshot SET-DT-2026-01 locked at ฿657,200.", actor: "Nina · Finance Operator", at: "21 Sep 2026, 09:20" },
@@ -354,7 +393,10 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     advanceCap: 380000,
     afterIssues: [],
     monthlyIssues: [],
-    cycles: [{ id: "kr-aug", label: "Aug 2026", clearedSales: 330000, refunds: 7200, fees: 26100, reserve: 44505, advance: 252195, status: "paid", reference: "BBL-310826-7714" }],
+    cycles: [
+      { id: "kr-aug", label: "Aug 2026", clearedSales: 330000, refunds: 7200, fees: 26100, reserve: 44505, advance: 252195, status: "paid", reference: "BBL-310826-7714" },
+      { id: "kr-sep", label: "Sep 2026", clearedSales: 78000, refunds: 2000, fees: 6100, reserve: 10485, advance: 59415, status: "returned", dueDate: "30 Sep 2026", snapshot: { id: "ADV-KR-SEP-01", amount: 59415, clearedSales: 78000, refunds: 2000, fees: 6100, reserve: 10485, previousAdvances: 252195, bank: "BBL ···315-0", submittedAt: "21 Sep 2026, 08:52", submittedBy: "Nina · Finance Operator" }, returnReason: "Attach the reserve exception note before resubmitting this advance.", activity: [{ id: "kr-sep-returned", title: "Monthly advance sent back", detail: "Reserve exception note was missing from the approval packet.", actor: "Mek · Finance Lead", at: "21 Sep 2026, 10:40", tone: "warning" }] },
+    ],
     afterSnapshot: { id: "SET-KR-2026-01", amount: 381200, gross: 426000, deductions: 44800, bank: "BBL ···315-0", submittedAt: "21 Sep 2026, 08:40", submittedBy: "Nina · Finance Operator" },
     afterReturnReason: "Attach the gateway reconciliation export and confirm the adjustment is zero before resubmitting.",
     afterActivity: [
@@ -404,6 +446,16 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
       { id: "pj-paid", title: "Transfer confirmed", detail: "SCB reference SCB-070926-1108 recorded with evidence.", actor: "Nina · Finance Operator", at: "7 Sep 2026, 11:08", tone: "success" },
       { id: "pj-approved", title: "Final payout approved", detail: "Settlement snapshot SET-PJ-2026-01 approved.", actor: "Mek · Finance Lead", at: "6 Sep 2026, 14:18" },
     ],
+    monthlyFinalSnapshot: { id: "TRUE-PJ-2026-01", amount: 68865, clearedSales: 405000, refunds: 7700, fees: 33400, reserve: 52065, previousAdvances: 295035, bank: "SCB ···880-1", submittedAt: "6 Sep 2026, 09:32", submittedBy: "Nina · Finance Operator" },
+    monthlyApprovedAt: "6 Sep 2026, 13:55",
+    monthlyFinalReference: "SCB-070926-FINAL",
+    monthlyTransferProof: "SCB-final-true-up.pdf",
+    monthlyTransferDate: "7 Sep 2026, 10:48",
+    monthlyOrganizerNotifiedAt: "7 Sep 2026, 10:50",
+    monthlyActivity: [
+      { id: "pj-final-paid", title: "Final true-up transferred", detail: "The remaining ฿68,865 was paid after reconciling both monthly advances.", actor: "Nina · Finance Operator", at: "7 Sep 2026, 10:48", tone: "success" },
+      { id: "pj-final-approved", title: "Final true-up approved", detail: "TRUE-PJ-2026-01 approved by Finance Lead.", actor: "Mek · Finance Lead", at: "6 Sep 2026, 13:55", tone: "success" },
+    ],
   },
   {
     id: "pai-canyon",
@@ -431,8 +483,11 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     reserveRate: 20,
     advanceCap: 300000,
     afterIssues: [{ id: "pc-transfer", title: "Bank transfer was rejected", detail: "The receiving bank returned transfer code AC04. Confirm the account before retrying.", severity: "blocking", owner: "Bank · Finance Ops", due: "Today", resolved: false }],
-    monthlyIssues: [],
-    cycles: [{ id: "pc-aug", label: "Aug 2026", clearedSales: 315000, refunds: 7200, fees: 24800, reserve: 56600, advance: 226400, status: "ready" }],
+    monthlyIssues: [{ id: "pc-transfer-monthly", title: "September advance transfer was rejected", detail: "The receiving bank returned AC04. Verify the replacement account before retrying this monthly advance.", severity: "blocking", scope: "Sep 2026", owner: "Bank · Finance Ops", due: "Today", resolved: false }],
+    cycles: [
+      { id: "pc-aug", label: "Aug 2026", clearedSales: 315000, refunds: 7200, fees: 24800, reserve: 56600, advance: 226400, status: "paid", reference: "KBNK-310826-2810" },
+      { id: "pc-sep", label: "Sep 2026", clearedSales: 43000, refunds: 2000, fees: 3400, reserve: 7520, advance: 30080, status: "failed", dueDate: "30 Sep 2026", snapshot: { id: "ADV-PC-SEP-01", amount: 30080, clearedSales: 43000, refunds: 2000, fees: 3400, reserve: 7520, previousAdvances: 226400, bank: "KBank ···100-9", submittedAt: "20 Sep 2026, 09:18", submittedBy: "Nina · Finance Operator" }, approvedAt: "20 Sep 2026, 13:02", failedReason: "Receiving account closed (AC04)", activity: [{ id: "pc-sep-failed", title: "Monthly transfer rejected", detail: "The receiving bank returned AC04: account closed.", actor: "Bank", at: "21 Sep 2026, 10:22", tone: "destructive" }] },
+    ],
     failedReason: "Receiving account closed (AC04)",
     afterSnapshot: { id: "SET-PC-2026-01", amount: 319200, gross: 358000, deductions: 38800, bank: "KBank ···100-9", submittedAt: "12 Sep 2026, 09:14", submittedBy: "Nina · Finance Operator" },
     afterApprovedAt: "12 Sep 2026, 13:30",
@@ -470,11 +525,16 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
       { id: "kc-cancel-refunds", title: "Cancelled event refund reconciliation", detail: "Confirm attendee refunds, disputes, and the remaining organizer balance before releasing any settlement.", severity: "blocking", amount: 42000, owner: "Nina · Finance Ops", due: "30 Sep", resolved: false },
     ],
     monthlyIssues: [
-      { id: "kc-cancel-recovery", title: "Cancelled event requires advance recovery", detail: "Monthly advances exceed the revised organizer entitlement after mass refunds.", severity: "blocking", amount: 75300, owner: "Mek · Finance Lead", due: "30 Sep", resolved: false },
+      { id: "kc-cancel-recovery", title: "Cancelled event requires advance recovery", detail: "Monthly advances exceed the revised organizer entitlement after mass refunds.", severity: "blocking", scope: "Final settlement", amount: 75300, owner: "Mek · Finance Lead", due: "30 Sep", resolved: false },
     ],
     cycles: [
       { id: "kc-jul", label: "Jul 2026", clearedSales: 270000, refunds: 6000, fees: 21000, reserve: 60750, advance: 182250, status: "paid", reference: "SCB-310726-3077" },
       { id: "kc-aug", label: "Aug 2026", clearedSales: 170000, refunds: 12000, fees: 13000, reserve: 36250, advance: 108750, status: "paid", reference: "SCB-310826-4098" },
+    ],
+    recoveryPlan: "Recover ฿25,100 per month over three installments; suspend future payouts until the balance is cleared.",
+    recoveryRecoveredAmount: 0,
+    monthlyActivity: [
+      { id: "kc-recovery-required", title: "Recovery required", detail: "Final entitlement is ฿75,300 below advances already paid.", actor: "System", at: "21 Sep 2026, 07:00", tone: "destructive" },
     ],
   },
 ];

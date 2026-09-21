@@ -66,7 +66,7 @@ describe("Admin handoff journeys", () => {
     expect(screen.getByRole("heading", { name: /Choose an organizer payout model/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Explore Option B/i }));
     expect(screen.getByTestId("location-search")).toHaveTextContent("workflow=monthly");
-    expect(screen.getByRole("heading", { name: /Monthly payout command center/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Monthly payout operations/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Event Approvals" }));
     expect(screen.getByTestId("location-search")).toHaveTextContent("page=approvals");
     expect(screen.getByRole("heading", { name: "Event Approvals" })).toBeInTheDocument();

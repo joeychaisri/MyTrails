@@ -80,15 +80,18 @@ doesn't have).
   `/organizer/admin?page=financials`. With no `workflow` query it opens an A/B
   model-selection gateway. The `after-event` and `monthly` views are complete
   interactive mock operations built from `src/data/payoutDemoData.ts`; their state
-  persists only in browser localStorage under `mytrails-payout-workflow-demo-v5`
+  persists only in browser localStorage under `mytrails-payout-workflow-demo-v6`
   and can be reset in the UI. `current` is the existing data-backed UI and the
   only view that can record a real payout. A selected view is shareable with
   `&workflow=after-event|monthly|current`; payout records can also be linked with
   `&event=<demo-id>&cycle=jul-2026|aug-2026|sep-2026|final`. Moving from a mock
   workflow into `current` requires a live-data confirmation. Option A also has a
   demo-only Finance Operator / Finance Approver persona switch, locked approval
-  snapshots, send-back, approval invalidation, bank-failure retry, and audit states;
-  external events such as hold completion remain explicitly separated as demo controls.
+  snapshots, send-back, approval invalidation, bank-failure retry, and audit states.
+  Option B applies the same controls independently to each monthly cutoff and the final
+  true-up, including transfer evidence, organizer statements, and overpayment recovery;
+  external events such as hold or cycle-cutoff completion remain explicitly separated
+  as demo controls.
 - MDX docs pages: use **HTML `<table>`**, not GFM markdown tables (Storybook MDX won't render pipe tables).
 
 ## Route Structure

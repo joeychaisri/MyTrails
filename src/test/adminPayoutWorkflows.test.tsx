@@ -63,14 +63,16 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     renderFinancials("monthly");
 
     fireEvent.click(screen.getAllByRole("button", { name: /Doi Inthanon Mountain Race/i })[0]);
-    runConfirmedAction(/resolve demo blockers/i);
-    runConfirmedAction(/submit for approval/i);
+    runConfirmedAction(/resolve cycle blockers/i);
+    runConfirmedAction(/submit monthly advance/i);
+    fireEvent.click(screen.getByRole("button", { name: /Finance Approver/i }));
     runConfirmedAction(/approve monthly advance/i);
+    fireEvent.click(screen.getByRole("button", { name: /Finance Operator/i }));
     attachTransferProof();
     runConfirmedAction(/record monthly transfer/i);
 
     expect(screen.getByText("Monthly advance statement")).toBeInTheDocument();
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v5")).toContain("KBNK");
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v6")).toContain("KBNK");
     expect(onMarkPaid).not.toHaveBeenCalled();
   });
 
@@ -78,7 +80,7 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     renderFinancials();
     expect(screen.getByRole("heading", { name: /Choose an organizer payout model/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Explore Option B/i }));
-    expect(screen.getByRole("heading", { name: /Monthly payout command center/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Monthly payout operations/i })).toBeInTheDocument();
     expect(screen.getByText(/production records are not changed/i)).toBeInTheDocument();
   });
 
@@ -204,6 +206,7 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     renderFinancials("monthly");
 
     fireEvent.click(screen.getByRole("tab", { name: /Jul 2026/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Paid \/ settled/i }));
 
     expect(screen.getByText("Jul 2026 payout records")).toBeInTheDocument();
     expect(screen.getByText(/Jul 2026 cycle is locked/i)).toBeInTheDocument();
@@ -216,8 +219,8 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     fireEvent.click(screen.getByRole("tab", { name: /Final settlement/i }));
     fireEvent.click(screen.getAllByRole("button", { name: /Krabi Coast Ultra/i })[0]);
     runConfirmedAction(/create recovery case/i);
-    runConfirmedAction(/record partial repayment/i);
-    runConfirmedAction(/mark fully recovered/i);
+    runConfirmedAction(/record first repayment/i);
+    runConfirmedAction(/mark balance recovered/i);
 
     expect(screen.getByText("Recovery settlement statement")).toBeInTheDocument();
     expect(screen.getAllByText("Recovered").length).toBeGreaterThan(0);
@@ -228,9 +231,13 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
 
     fireEvent.click(screen.getByRole("tab", { name: /Final settlement/i }));
     fireEvent.click(screen.getAllByRole("button", { name: /Samoeng Loop Trail Festival/i })[0]);
-    runConfirmedAction(/submit final true-up for approval/i);
+    runConfirmedAction(/submit final true-up/i);
     expect(screen.getByText("True-up awaiting approval")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Finance Approver/i }));
     runConfirmedAction(/approve final true-up/i);
+    fireEvent.click(screen.getByRole("button", { name: /Finance Operator/i }));
+    attachTransferProof();
+    runConfirmedAction(/record final true-up transfer/i);
 
     expect(screen.getByText("Final settlement statement")).toBeInTheDocument();
   });
@@ -243,19 +250,77 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     expect(screen.getByText(/can record a real payout/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Stay in demo/i }));
 
-    expect(screen.getByRole("heading", { name: /Monthly payout command center/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Monthly payout operations/i })).toBeInTheDocument();
   });
 
   it("applies a reserve scenario with a required audit reason", () => {
     renderFinancials("monthly");
 
-    fireEvent.click(screen.getByRole("button", { name: /^Ready for review$/i }));
-    fireEvent.click(screen.getAllByRole("button", { name: /Chiang Dao Skyline Ultra/i })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /Huai Nam Dang Trail Challenge/i })[0]);
     const slider = screen.getByRole("slider", { name: /Reserve percentage/i });
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     fireEvent.change(screen.getByPlaceholderText(/Reason for changing reserve policy/i), { target: { value: "Higher late-refund exposure" } });
     fireEvent.click(screen.getByRole("button", { name: /Apply proposed reserve/i }));
 
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v5")).toContain('"reserveRate":25');
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v6")).toContain('"reserveRate":25');
+  });
+
+  it("gives the monthly approver a dedicated inbox and locked cycle snapshot", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("button", { name: /Finance Approver/i }));
+    expect(screen.getByRole("heading", { name: /Monthly payout approval inbox/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Awaiting approval \(/i })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /Doi Tung Sky Race/i })[0]);
+
+    expect(screen.getByText(/Locked cycle snapshot/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/ADV-DT-SEP-01/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Approve monthly advance/i })).toBeInTheDocument();
+  });
+
+  it("supports send-back and resubmission for a monthly advance", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("button", { name: /Finance Approver/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Doi Tung Sky Race/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Send back$/i }));
+    fireEvent.change(screen.getByPlaceholderText(/missing evidence or required correction/i), { target: { value: "Recheck the September refund report." } });
+    fireEvent.click(screen.getByRole("button", { name: /Send back to operator/i }));
+
+    expect(screen.getAllByText("Sent back").length).toBeGreaterThan(0);
+    expect(screen.getByText("Recheck the September refund report.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Finance Operator/i }));
+    runConfirmedAction(/revise monthly advance/i);
+    runConfirmedAction(/submit monthly advance/i);
+    expect(screen.getAllByText("Awaiting approval").length).toBeGreaterThan(0);
+  });
+
+  it("moves an open monthly cycle through system cutoff into finance review", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("button", { name: /Cycle open/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Mae Hong Son Ridge Run/i })[0]);
+    expect(screen.getByText(/remains open until system cutoff/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /simulate cycle cutoff/i }));
+
+    expect(screen.getByRole("button", { name: /submit monthly advance/i })).toBeInTheDocument();
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v6")).toContain("Cycle cutoff completed");
+    const historyTab = screen.getByRole("tab", { name: /Payout history & audit/i });
+    fireEvent.mouseDown(historyTab, { button: 0, ctrlKey: false });
+    expect(historyTab).toHaveAttribute("data-state", "active");
+    expect(screen.getByText("Cycle cutoff completed")).toBeInTheDocument();
+  });
+
+  it("repairs a rejected monthly transfer before recording it", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Pai Canyon Challenge/i })[0]);
+    expect(screen.getAllByText("Transfer failed").length).toBeGreaterThan(0);
+    runConfirmedAction(/confirm account & retry/i);
+    attachTransferProof();
+    runConfirmedAction(/record monthly transfer/i);
+
+    expect(screen.getByText("Monthly advance statement")).toBeInTheDocument();
+    expect(screen.getByText("Notification delivered")).toBeInTheDocument();
   });
 });
