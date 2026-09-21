@@ -24,7 +24,7 @@ import {
 import Logo from "@/components/Logo";
 import AdminOverview from "@/views/admin/AdminOverview";
 import AdminEventApprovals from "@/views/admin/AdminEventApprovals";
-import AdminFinancials from "@/views/admin/AdminFinancials";
+import AdminFinancials, { type AdminPayoutWorkflow } from "@/views/admin/AdminFinancials";
 import AdminUserManagement from "@/views/admin/AdminUserManagement";
 import AdminSettings from "@/views/admin/AdminSettings";
 import { useEventsStore } from "@/contexts/EventsContext";
@@ -34,6 +34,9 @@ export type AdminPage = "overview" | "approvals" | "financials" | "users" | "set
 
 const isAdminPage = (page: string | null | undefined): page is AdminPage =>
   page === "overview" || page === "approvals" || page === "financials" || page === "users" || page === "settings";
+
+const isPayoutWorkflow = (workflow: string | null): workflow is AdminPayoutWorkflow =>
+  workflow === "after-event" || workflow === "monthly" || workflow === "current";
 
 const sidebarItems: { id: AdminPage; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
@@ -69,6 +72,8 @@ const AdminDashboard = () => {
     : isAdminPage(legacyPage)
       ? legacyPage
       : "overview";
+  const queryWorkflow = searchParams.get("workflow");
+  const payoutWorkflow: AdminPayoutWorkflow = isPayoutWorkflow(queryWorkflow) ? queryWorkflow : "after-event";
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const selectPage = (page: AdminPage) => {
@@ -76,6 +81,13 @@ const AdminDashboard = () => {
     next.set("page", page);
     setSearchParams(next);
     setSidebarOpen(false);
+  };
+
+  const selectPayoutWorkflow = (workflow: AdminPayoutWorkflow) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("page", "financials");
+    next.set("workflow", workflow);
+    setSearchParams(next, { replace: true });
   };
 
   const renderPage = () => {
@@ -96,6 +108,8 @@ const AdminDashboard = () => {
             organizers={organizers}
             settings={settings}
             onMarkPaid={store.markPayoutPaid}
+            initialWorkflow={payoutWorkflow}
+            onWorkflowChange={selectPayoutWorkflow}
           />
         );
       case "users":

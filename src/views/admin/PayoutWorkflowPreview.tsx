@@ -1,14 +1,11 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
-  ArrowLeftRight,
   Banknote,
   CalendarClock,
   Check,
   CheckCircle2,
   CircleDollarSign,
   Clock3,
-  ExternalLink,
   FileCheck2,
   Landmark,
   LockKeyhole,
@@ -17,11 +14,9 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   TriangleAlert,
   WalletCards,
 } from "lucide-react";
-import Logo from "@/components/Logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 
-type PrototypeMode = "after-event" | "monthly";
+export type PayoutWorkflowMode = "after-event" | "monthly";
 type FinalStage = "holding" | "ready" | "review" | "paid";
 type MonthlyStage = "collecting" | "ready" | "review" | "advanced" | "settled";
 
@@ -71,13 +66,13 @@ const monthlyCycle = {
 
 function PrototypeNotice() {
   return (
-    <div className="border-b border-warning/30 bg-warning/10 px-4 py-3 text-warning-foreground">
-      <div className="mx-auto flex max-w-7xl items-start gap-3">
+    <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-warning-foreground">
+      <div className="flex items-start gap-3">
         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
         <div>
           <p className="text-sm font-semibold">Interactive prototype — no real money moves and nothing is saved</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            Every action on this page changes local UI state only. It does not read or write Supabase and does not affect Admin Financials.
+            Actions in Option A and Option B change local UI state only. They do not read or write Supabase and never trigger a transfer.
           </p>
         </div>
       </div>
@@ -374,10 +369,7 @@ function MonthlyPrototype({
   );
 }
 
-export default function PayoutOptionsPrototype() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const mode: PrototypeMode = searchParams.get("option") === "monthly" ? "monthly" : "after-event";
-  const setMode = (nextMode: PrototypeMode) => setSearchParams({ option: nextMode }, { replace: true });
+export default function PayoutWorkflowPreview({ mode }: { mode: PayoutWorkflowMode }) {
   const [finalStage, setFinalStage] = useState<FinalStage>("holding");
   const [finalReference, setFinalReference] = useState("SCB-041026-1842");
   const [monthlyStage, setMonthlyStage] = useState<MonthlyStage>("collecting");
@@ -393,52 +385,33 @@ export default function PayoutOptionsPrototype() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
-      <header className="border-b border-border bg-card px-4 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3"><Logo size="sm" /><span className="hidden h-6 w-px bg-border sm:block" /><span className="text-sm font-medium text-muted-foreground">Admin payout prototype</span></div>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="ghost" size="sm"><a href="/organizer/admin?page=financials">Current Financials</a></Button>
-            <Button asChild variant="outline" size="sm"><a href="/journey/payout-options" target="_blank" rel="noreferrer">Decision pack<ExternalLink className="ml-2 h-3.5 w-3.5" /></a></Button>
-          </div>
-        </div>
-      </header>
+    <div className="space-y-6 overflow-x-hidden text-foreground">
       <PrototypeNotice />
 
-      <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
-        <div className="flex flex-col gap-5 border-b border-border pb-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary"><Sparkles className="mr-1 h-3.5 w-3.5" />Clickable mockup</Badge><span className="text-xs font-medium text-muted-foreground">21 Sep 2026</span></div>
-            <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Try both organizer payout workflows</h1>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">Walk through each workflow from eligibility to the Organizer-facing receipt. The proposal keeps the production fee model but does not touch production data.</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={reset}><RotateCcw className="mr-2 h-4 w-4" />Reset prototype</Button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold">{mode === "after-event" ? "Option A · Pay after the event" : "Option B · Monthly advances"}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {mode === "after-event" ? "One final payout after the event and refund hold." : "Recurring advances, retained reserve, and a final post-event true-up."}
+          </p>
         </div>
-
-        <div className="grid gap-3 lg:grid-cols-2">
-          <button type="button" onClick={() => setMode("after-event")} className={`rounded-xl border p-4 text-left transition-colors ${mode === "after-event" ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-border bg-card hover:bg-muted/40"}`}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div className="flex min-w-0 gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted"><Banknote className="h-5 w-5" /></span><div className="min-w-0"><p className="font-semibold">Option A · Pay after the event</p><p className="mt-1 text-sm text-muted-foreground">One final payout after the event and refund hold</p></div></div><Badge className="w-fit bg-success text-success-foreground">Recommended MVP</Badge></div>
-          </button>
-          <button type="button" onClick={() => setMode("monthly")} className={`rounded-xl border p-4 text-left transition-colors ${mode === "monthly" ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-border bg-card hover:bg-muted/40"}`}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div className="flex min-w-0 gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted"><ArrowLeftRight className="h-5 w-5" /></span><div className="min-w-0"><p className="font-semibold">Option B · Monthly advances</p><p className="mt-1 text-sm text-muted-foreground">Recurring advances, retained reserve, and final true-up</p></div></div><Badge className="w-fit bg-warning text-warning-foreground">Higher complexity</Badge></div>
-          </button>
-        </div>
+        <Button variant="ghost" size="sm" onClick={reset}><RotateCcw className="mr-2 h-4 w-4" />Reset mockup</Button>
+      </div>
 
         {mode === "monthly" && (
           <div className="flex gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning-foreground" /><div><p className="font-semibold">Monthly payments are advances, not final payouts</p><p className="mt-1 text-sm text-muted-foreground">The final registration bracket, refunds, and cancellation risk are unknown before the event. The prototype therefore retains a reserve and always runs a post-event true-up.</p></div></div>
         )}
 
-        {mode === "after-event" ? (
+      {mode === "after-event" ? (
           <AfterEventPrototype stage={finalStage} setStage={setFinalStage} reference={finalReference} setReference={setFinalReference} />
         ) : (
           <MonthlyPrototype stage={monthlyStage} setStage={setMonthlyStage} reserveRate={reserveRate} setReserveRate={setReserveRate} reference={monthlyReference} setReference={setMonthlyReference} />
-        )}
+      )}
 
-        <footer className="flex flex-col gap-3 border-t border-border py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>Prototype only · No Supabase reads or writes · No transfer API</p>
-          <div className="flex items-center gap-2"><WalletCards className="h-4 w-4" /><span>Production Admin Financials remains unchanged</span></div>
-        </footer>
-      </main>
+      <div className="flex items-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
+        <WalletCards className="h-4 w-4" />
+        <span>Mockup mode · No Supabase reads or writes · No transfer API</span>
+      </div>
     </div>
   );
 }

@@ -314,11 +314,11 @@ export const journeys: ProductJourney[] = [
     note: "Queue, confirmation, paid, refund and empty states are pinned; the finance UI still awaits sign-off.",
     gaps: [],
     screens: [
-      screen("Payout queue", "Review held, payable and paid payouts", "admin-10-·-platform-finance--payout-queue", "/organizer/admin?page=financials"),
-      screen("Transfer confirmation", "Confirm an irreversible organizer payout", "admin-10-·-platform-finance--transfer-confirmation", "/organizer/admin?page=financials"),
-      screen("Paid history", "Audit completed organizer payouts", "admin-10-·-platform-finance--paid-history", "/organizer/admin?page=financials"),
-      screen("Refund ledger", "Review events with refunded registration money", "admin-10-·-platform-finance--refund-ledger", "/organizer/admin?page=financials"),
-      screen("Empty queue", "Understand the no-payouts-due state", "admin-10-·-platform-finance--empty-queue", "/organizer/admin?page=financials"),
+      screen("Payout queue", "Review held, payable and paid payouts", "admin-10-·-platform-finance--payout-queue", "/organizer/admin?page=financials&workflow=current"),
+      screen("Transfer confirmation", "Confirm an irreversible organizer payout", "admin-10-·-platform-finance--transfer-confirmation", "/organizer/admin?page=financials&workflow=current"),
+      screen("Paid history", "Audit completed organizer payouts", "admin-10-·-platform-finance--paid-history", "/organizer/admin?page=financials&workflow=current"),
+      screen("Refund ledger", "Review events with refunded registration money", "admin-10-·-platform-finance--refund-ledger", "/organizer/admin?page=financials&workflow=current"),
+      screen("Empty queue", "Understand the no-payouts-due state", "admin-10-·-platform-finance--empty-queue", "/organizer/admin?page=financials&workflow=current"),
     ],
   },
   {

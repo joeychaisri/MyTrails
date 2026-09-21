@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
@@ -34,10 +34,19 @@ const StoreFinancials = ({ onMarkPaid }: { onMarkPaid: (id: string) => void }) =
       organizers={organizers}
       settings={settings}
       onMarkPaid={onMarkPaid}
+      initialWorkflow="current"
       initialConfirmEventId="1"
     />
   );
 };
+
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+});
 
 describe("Admin handoff journeys", () => {
   beforeEach(() => localStorage.clear());
@@ -54,6 +63,9 @@ describe("Admin handoff journeys", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Financials" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Option B · Monthly/i }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent("workflow=monthly");
+    expect(screen.getByRole("heading", { name: /Option B · Monthly advances/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Event Approvals" }));
     expect(screen.getByTestId("location-search")).toHaveTextContent("page=approvals");
     expect(screen.getByRole("heading", { name: "Event Approvals" })).toBeInTheDocument();

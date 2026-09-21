@@ -76,6 +76,11 @@ doesn't have).
   final post-event true-up. Keep both out of the committed Journey 10 product flow
   until the PO selects a policy. Share the decision overview through the short Caddy
   redirect `/journey/payout-options`.
+- **Admin Financials payout preview** lives inside the real Admin shell at
+  `/organizer/admin?page=financials`. The `after-event` and `monthly` views are
+  interactive local-state mockups only; `current` is the existing data-backed UI
+  and the only view that can record a payout. The selected view is shareable with
+  `&workflow=after-event|monthly|current`.
 - MDX docs pages: use **HTML `<table>`**, not GFM markdown tables (Storybook MDX won't render pipe tables).
 
 ## Route Structure
@@ -96,7 +101,6 @@ doesn't have).
 | `/organizer/admin?page=overview|approvals|financials|users|settings` | Admin | `AdminDashboard` deep links to each admin section |
 | `/organizer/admin/review/:id` | Admin | `AdminEventReview` — full-page event review before approve / request-changes |
 | `/board`, `/board/:id` | Internal | `BoardListView` / `BoardThreadView` — dev↔UX support board (see below) |
-| `/payout-options` | Internal prototype | Clickable Option A / Option B payout simulator; local UI state only, no Supabase or transfer calls |
 | `/login`, `/dashboard` etc. | — | Legacy redirects → `/organizer/*` |
 
 ## Support board (`/board`) — internal dev↔UX tool ⭐

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,13 +18,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Search, Banknote, Landmark, Wallet, Receipt } from "lucide-react";
+import { ArrowLeftRight, Banknote, Database, Landmark, Receipt, Search, Wallet } from "lucide-react";
 import StatsCard from "@/components/StatsCard";
+import { Badge } from "@/components/ui/badge";
 import { Event } from "@/data/mockData";
 import { AdminOrganizer, PlatformSettings } from "@/data/adminMockData";
 import { eventFinance } from "@/contexts/EventsContext";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
+import PayoutWorkflowPreview, { type PayoutWorkflowMode } from "@/views/admin/PayoutWorkflowPreview";
 
 interface AdminFinancialsProps {
   events: Event[];
@@ -33,23 +35,26 @@ interface AdminFinancialsProps {
   onMarkPaid: (eventId: string) => void;
   initialTab?: AdminFinanceTab;
   initialConfirmEventId?: string;
+  initialWorkflow?: AdminPayoutWorkflow;
+  onWorkflowChange?: (workflow: AdminPayoutWorkflow) => void;
 }
 
 export type AdminFinanceTab = "queue" | "paid" | "refunds";
+export type AdminPayoutWorkflow = PayoutWorkflowMode | "current";
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", minimumFractionDigits: 0 }).format(amount);
 
 const fmtDate = (d?: string) => (d ? format(new Date(d), "MMM d, yyyy") : "—");
 
-const AdminFinancials = ({
+const LiveFinancials = ({
   events,
   organizers,
   settings,
   onMarkPaid,
   initialTab = "queue",
   initialConfirmEventId,
-}: AdminFinancialsProps) => {
+}: Omit<AdminFinancialsProps, "initialWorkflow" | "onWorkflowChange">) => {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   // Marking a payout transferred records that real money was sent and can't be
@@ -264,6 +269,111 @@ const AdminFinancials = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+};
+
+const workflowChoices: Array<{
+  id: AdminPayoutWorkflow;
+  title: string;
+  description: string;
+  badge: string;
+  icon: typeof Banknote;
+}> = [
+  {
+    id: "after-event",
+    title: "Option A · After event",
+    description: "Final payout after the event and refund hold",
+    badge: "Recommended MVP",
+    icon: Banknote,
+  },
+  {
+    id: "monthly",
+    title: "Option B · Monthly",
+    description: "Advances with reserve and final true-up",
+    badge: "Higher complexity",
+    icon: ArrowLeftRight,
+  },
+  {
+    id: "current",
+    title: "Current UI",
+    description: "Existing payout queue connected to app data",
+    badge: "Live actions",
+    icon: Database,
+  },
+];
+
+const AdminFinancials = ({
+  events,
+  organizers,
+  settings,
+  onMarkPaid,
+  initialTab = "queue",
+  initialConfirmEventId,
+  initialWorkflow = "after-event",
+  onWorkflowChange,
+}: AdminFinancialsProps) => {
+  const [workflow, setWorkflow] = useState<AdminPayoutWorkflow>(initialWorkflow);
+
+  useEffect(() => setWorkflow(initialWorkflow), [initialWorkflow]);
+
+  const selectWorkflow = (nextWorkflow: AdminPayoutWorkflow) => {
+    setWorkflow(nextWorkflow);
+    onWorkflowChange?.(nextWorkflow);
+  };
+
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="payout-workflow-heading" className="space-y-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="payout-workflow-heading" className="text-lg font-semibold">Organizer payout workflow</h2>
+            <Badge variant="outline">PO decision preview</Badge>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Compare both proposed workflows inside the real Admin layout. Only Current UI uses app data or can record a payout.
+          </p>
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-3" role="tablist" aria-label="Payout workflow views">
+          {workflowChoices.map((choice) => {
+            const Icon = choice.icon;
+            const selected = workflow === choice.id;
+            return (
+              <button
+                key={choice.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => selectWorkflow(choice.id)}
+                className={`rounded-xl border p-4 text-left transition-colors ${selected ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-border bg-card hover:bg-muted/40"}`}
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted"><Icon className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <p className="font-semibold">{choice.title}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{choice.description}</p>
+                    <Badge variant="secondary" className="mt-3">{choice.badge}</Badge>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {workflow === "current" ? (
+        <LiveFinancials
+          events={events}
+          organizers={organizers}
+          settings={settings}
+          onMarkPaid={onMarkPaid}
+          initialTab={initialTab}
+          initialConfirmEventId={initialConfirmEventId}
+        />
+      ) : (
+        <PayoutWorkflowPreview mode={workflow} />
+      )}
     </div>
   );
 };

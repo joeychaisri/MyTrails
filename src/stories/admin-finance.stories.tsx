@@ -33,12 +33,14 @@ const FinancialsFromStore = ({
         organizers={organizers}
         settings={settings}
         onMarkPaid={noop}
+        initialWorkflow="current"
         initialTab={initialTab}
         initialConfirmEventId={initialConfirmEventId}
       />
     </div>
   );
 };
+
 export const PayoutQueue: Story = () => <FinancialsFromStore />;
 PayoutQueue.storyName = "Payout queue";
 
