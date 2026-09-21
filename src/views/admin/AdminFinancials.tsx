@@ -386,34 +386,20 @@ const AdminFinancials = ({
 
   return (
     <div className="space-y-6">
-      <section aria-labelledby="payout-workflow-heading" className="space-y-4">
-        <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div><div className="flex flex-wrap items-center gap-2"><h2 id="payout-workflow-heading" className="text-lg font-semibold">Payout model preview</h2><Badge variant="outline">PO decision</Badge></div><p className="mt-1 text-sm text-muted-foreground">Switch models to compare the full operational journey using the same mock events.</p></div>
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Payout workflow views">
-          {workflowChoices.map((choice) => {
-            const Icon = choice.icon;
-            const selected = workflow === choice.id;
-            return (
-              <button
-                key={choice.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => requestWorkflow(choice.id)}
-                className={`rounded-lg border px-3 py-2 text-left transition-colors ${selected ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted/40"}`}
-              >
-                <div className="flex items-start gap-3">
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">{choice.title}</p>
-                    <p className="text-xs text-muted-foreground">{choice.description}</p>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-          <Button variant={workflow === "current" ? "destructive" : "ghost"} size="sm" onClick={() => requestWorkflow("current")}><Database className="mr-2 h-4 w-4" />{workflow === "current" ? "Live UI" : "Current UI"}</Button>
-          <Button variant="ghost" size="sm" onClick={() => selectWorkflow("select")}>Compare models</Button>
+      <section aria-labelledby="payout-workflow-heading">
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Payout policy</p>
+              <Badge variant="outline">PO scenario</Badge>
+            </div>
+            <h2 id="payout-workflow-heading" className="mt-1 text-lg font-semibold">{workflow === "after-event" ? "Pay after each event" : workflow === "monthly" ? "Monthly advances with final settlement" : "Current financial operations"}</h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {workflow !== "after-event" && <Button variant="outline" size="sm" onClick={() => requestWorkflow("after-event")}><Banknote className="mr-2 h-4 w-4" />View after-event policy</Button>}
+            {workflow !== "monthly" && <Button variant="outline" size="sm" onClick={() => requestWorkflow("monthly")}><ArrowLeftRight className="mr-2 h-4 w-4" />View monthly policy</Button>}
+            <Button variant={workflow === "current" ? "destructive" : "ghost"} size="sm" onClick={() => requestWorkflow("current")}><Database className="mr-2 h-4 w-4" />{workflow === "current" ? "Live UI" : "Current UI"}</Button>
+            <Button variant="ghost" size="sm" onClick={() => selectWorkflow("select")}>Compare policies</Button>
           </div>
         </div>
       </section>

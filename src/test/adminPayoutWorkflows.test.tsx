@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
 import AdminFinancials from "@/views/admin/AdminFinancials";
 
@@ -42,7 +42,7 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
   it("walks Option A from hold through the organizer receipt", () => {
     renderFinancials("after-event");
 
-    fireEvent.click(screen.getByRole("button", { name: /In refund hold/i }));
+    fireEvent.click(screen.getByRole("button", { name: /In hold/i }));
     fireEvent.click(screen.getAllByRole("button", { name: /Samoeng Loop Trail Festival/i })[0]);
     runConfirmedAction(/simulate hold complete/i);
     runConfirmedAction(/submit for approval/i);
@@ -75,7 +75,25 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     expect(screen.getByRole("heading", { name: /Choose an organizer payout model/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Explore Option B/i }));
     expect(screen.getByRole("heading", { name: /Monthly payout command center/i })).toBeInTheDocument();
-    expect(screen.getByText(/no production money or data is changed/i)).toBeInTheDocument();
+    expect(screen.getByText(/production records are not changed/i)).toBeInTheDocument();
+  });
+
+  it("opens Option A as a multi-event workspace with status owned by each event", () => {
+    renderFinancials("after-event");
+
+    expect(screen.getByRole("heading", { name: "Final settlements" })).toBeInTheDocument();
+    const records = screen.getByRole("list", { name: /Event settlement records/i });
+    expect(within(records).getAllByRole("listitem")).toHaveLength(8);
+
+    const blockedRecord = screen.getByRole("heading", { name: /Doi Inthanon Mountain Race/i }).closest("article");
+    expect(blockedRecord).not.toBeNull();
+    expect(within(blockedRecord!).getByText("Event ended")).toBeInTheDocument();
+    expect(within(blockedRecord!).getByText("Blocked")).toBeInTheDocument();
+
+    const heldRecord = screen.getByRole("heading", { name: /Samoeng Loop Trail Festival/i }).closest("article");
+    expect(heldRecord).not.toBeNull();
+    expect(within(heldRecord!).getByText("Event ended")).toBeInTheDocument();
+    expect(within(heldRecord!).getByText("Refund hold")).toBeInTheDocument();
   });
 
   it("calculates final true-up without adding reserve twice", () => {

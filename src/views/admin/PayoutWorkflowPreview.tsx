@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleDollarSign,
-  Clock3,
   Download,
   FileCheck2,
   History,
@@ -54,7 +53,7 @@ const money = (amount: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(amount);
 
 const afterLabel: Record<AfterEventStatus, string> = {
-  upcoming: "Event active",
+  upcoming: "Not yet eligible",
   hold: "Refund hold",
   blocked: "Blocked",
   review: "Finance review",
@@ -113,21 +112,26 @@ const downloadCsv = (filename: string, rows: Array<Array<string | number>>) =>
   downloadFile(filename, rows.map((row) => row.map(csvCell).join(",")).join("\n"), "text/csv;charset=utf-8");
 
 function MetricCard({ label, value, detail, icon: Icon, active, onClick }: { label: string; value: string; detail: string; icon: typeof Banknote; active?: boolean; onClick?: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={`rounded-xl border bg-card p-4 text-left shadow-sm transition-colors hover:bg-muted/30 ${active ? "border-primary ring-1 ring-primary" : "border-border"}`}>
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-bold">{value}</p><p className="mt-1 text-xs text-muted-foreground">{detail}</p></div>
         <span className="rounded-lg bg-muted p-2"><Icon className="h-4 w-4" /></span>
       </div>
-    </button>
+    </>
   );
+  const className = `rounded-xl border bg-card p-4 text-left shadow-sm ${active ? "border-primary ring-1 ring-primary" : "border-border"}`;
+  return onClick ? <button type="button" onClick={onClick} className={`${className} transition-colors hover:bg-muted/30`}>{content}</button> : <div className={className}>{content}</div>;
 }
 
-function FinanceNotice() {
+function FinanceNotice({ onReset }: { onReset: () => void }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4">
-      <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning-foreground" />
-      <div><p className="text-sm font-semibold">Interactive proposal — no production money or data is changed</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Demo actions are saved only in this browser. Use Reset demo data to restore every event and payout cycle.</p></div>
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
+        <span><strong className="font-semibold text-foreground">Demo workspace</strong> · Actions are saved in this browser only; production records are not changed.</span>
+      </div>
+      <Button variant="ghost" size="sm" onClick={onReset}><RefreshCcw className="mr-2 h-4 w-4" />Reset demo data</Button>
     </div>
   );
 }
@@ -137,54 +141,161 @@ function EmptyQueue() {
 }
 
 function AfterEventDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; onOpen: (id: string) => void }) {
-  const [filter, setFilter] = useState<QueueFilter>("attention");
+  const [filter, setFilter] = useState<QueueFilter>("all");
   const [search, setSearch] = useState("");
+  const organizerCount = new Set(events.map((event) => event.organizer)).size;
   const blocked = events.filter((event) => event.afterStatus === "blocked" || event.afterStatus === "failed");
-  const ready = events.filter((event) => event.afterStatus === "ready" || event.afterStatus === "review" || event.afterStatus === "approval");
+  const ready = events.filter((event) => event.afterStatus === "ready");
   const held = events.filter((event) => event.afterStatus === "hold");
-  const overdue = events.filter((event) => overdueDays(event) > 0);
   const paid = events.filter((event) => event.afterStatus === "paid");
-  const visible = events.filter((event) => {
-    const matchesText = `${event.event} ${event.organizer}`.toLowerCase().includes(search.toLowerCase());
-    const matchesFilter = filter === "all" ||
-      (filter === "attention" && (["blocked", "failed", "review", "approval"].includes(event.afterStatus) || overdueDays(event) > 0)) ||
-      (filter === "ready" && ["ready", "review", "approval"].includes(event.afterStatus)) ||
-      (filter === "hold" && event.afterStatus === "hold") ||
-      (filter === "overdue" && overdueDays(event) > 0) ||
-      (filter === "paid" && event.afterStatus === "paid");
-    return matchesText && matchesFilter;
-  });
+  const openIssues = events.reduce((sum, event) => sum + event.issues.filter((issue) => !issue.resolved).length, 0);
+  const outstanding = events
+    .filter((event) => event.afterStatus !== "paid")
+    .reduce((sum, event) => sum + Math.max(0, finalNetPayout(event)), 0);
+
+  const priority = (event: PayoutDemoEvent) => {
+    if (event.afterStatus === "failed" || event.afterStatus === "blocked") return 0;
+    if (overdueDays(event) > 0) return 1;
+    if (["review", "approval", "ready"].includes(event.afterStatus)) return 2;
+    if (event.afterStatus === "hold") return 3;
+    if (event.afterStatus === "upcoming") return 4;
+    return 5;
+  };
+
+  const visible = events
+    .filter((event) => {
+      const matchesText = `${event.event} ${event.organizer}`.toLowerCase().includes(search.toLowerCase());
+      const matchesFilter = filter === "all" ||
+        (filter === "attention" && (["blocked", "failed", "review", "approval"].includes(event.afterStatus) || overdueDays(event) > 0)) ||
+        (filter === "ready" && ["ready", "review", "approval"].includes(event.afterStatus)) ||
+        (filter === "hold" && event.afterStatus === "hold") ||
+        (filter === "overdue" && overdueDays(event) > 0) ||
+        (filter === "paid" && event.afterStatus === "paid");
+      return matchesText && matchesFilter;
+    })
+    .sort((a, b) => priority(a) - priority(b));
+
+  const eventStateLabel: Record<PayoutDemoEvent["eventState"], string> = {
+    upcoming: "Event upcoming",
+    active: "Event active",
+    ended: "Event ended",
+    cancelled: "Event cancelled",
+  };
+
+  const nextAction = (event: PayoutDemoEvent, issueCount: number) => {
+    if (event.afterStatus === "paid") return "View receipt";
+    if (event.afterStatus === "hold") return "Review hold";
+    if (event.afterStatus === "upcoming") return "View forecast";
+    if (event.afterStatus === "failed") return "Retry transfer";
+    if (issueCount) return `Resolve ${issueCount} issue${issueCount === 1 ? "" : "s"}`;
+    if (event.afterStatus === "approval") return "Approve payout";
+    if (event.afterStatus === "ready") return "Record transfer";
+    return "Review settlement";
+  };
+
+  const exportReport = () => downloadCsv(
+    "option-a-settlements.csv",
+    [
+      ["Event", "Organizer", "Event state", "Payout status", "Gross", "Deductions", "Final payout", "Due", "Open issues"],
+      ...visible.map((event) => [
+        event.event,
+        event.organizer,
+        eventStateLabel[event.eventState],
+        afterLabel[event.afterStatus],
+        event.gross,
+        afterEventDeductions(event),
+        finalNetPayout(event),
+        event.dueDate,
+        event.issues.filter((issue) => !issue.resolved).length,
+      ]),
+    ],
+  );
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div><Badge variant="outline">Option A · Event settlement</Badge><h2 className="mt-2 text-2xl font-bold">Event settlement dashboard</h2><p className="mt-1 text-sm text-muted-foreground">Close each event once, after its refund hold and finance checks are complete.</p></div>
-        <Button variant="outline" onClick={() => downloadCsv("option-a-settlements.csv", [["Event", "Organizer", "Status", "Gross", "Deductions", "Final payout", "Due", "Open issues"], ...visible.map((event) => [event.event, event.organizer, afterLabel[event.afterStatus], event.gross, afterEventDeductions(event), finalNetPayout(event), event.dueDate, event.issues.filter((issue) => !issue.resolved).length])])}><Download className="mr-2 h-4 w-4" />Export settlement report</Button>
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline">After-event payout policy</Badge>
+            <span className="text-xs text-muted-foreground">{events.length} events · {organizerCount} organizers</span>
+          </div>
+          <h2 className="mt-2 text-2xl font-bold">Final settlements</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Review and pay each event after it ends, completes its refund hold, and clears finance checks.</p>
+        </div>
+        <Button variant="outline" onClick={exportReport}><Download className="mr-2 h-4 w-4" />Export current view</Button>
       </div>
 
-      {blocked.length > 0 && <button type="button" onClick={() => setFilter("attention")} className="flex w-full items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-left"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" /><div><p className="font-semibold">{blocked.length} settlements need immediate attention</p><p className="mt-1 text-sm text-muted-foreground">Includes unresolved disputes, reconciliation differences, and a rejected bank transfer.</p></div><ChevronRight className="ml-auto h-5 w-5" /></button>}
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        <MetricCard label="Ready to pay" value={money(ready.reduce((sum, event) => sum + finalNetPayout(event), 0))} detail={`${ready.length} events`} icon={WalletCards} active={filter === "ready"} onClick={() => setFilter("ready")} />
-        <MetricCard label="In refund hold" value={`${held.length}`} detail={held[0] ? `Next release ${held[0].holdUntil}` : "No held events"} icon={Clock3} active={filter === "hold"} onClick={() => setFilter("hold")} />
-        <MetricCard label="Blocked" value={`${blocked.length}`} detail={`${blocked.reduce((sum, event) => sum + event.issues.filter((issue) => !issue.resolved).length, 0)} open issues`} icon={ShieldAlert} active={filter === "attention"} onClick={() => setFilter("attention")} />
-        <MetricCard label="Overdue" value={`${overdue.length}`} detail={overdue.length ? `${Math.max(...overdue.map(overdueDays))} days maximum` : "No late payouts"} icon={AlertTriangle} active={filter === "overdue"} onClick={() => setFilter("overdue")} />
-        <MetricCard label="Paid this month" value={money(paid.reduce((sum, event) => sum + finalNetPayout(event), 0))} detail={`${paid.length} settlements`} icon={Banknote} active={filter === "paid"} onClick={() => setFilter("paid")} />
-        <MetricCard label="Held funds" value={money(events.filter((event) => event.afterStatus !== "paid").reduce((sum, event) => sum + Math.max(0, finalNetPayout(event)), 0))} detail="Across open events" icon={Landmark} active={filter === "all"} onClick={() => setFilter("all")} />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Outstanding liability" value={money(outstanding)} detail={`${events.length - paid.length} open event records`} icon={Landmark} />
+        <MetricCard label="Ready to transfer" value={money(ready.reduce((sum, event) => sum + finalNetPayout(event), 0))} detail={`${ready.length} event${ready.length === 1 ? "" : "s"} cleared`} icon={WalletCards} />
+        <MetricCard label="Open exceptions" value={`${openIssues}`} detail={`Across ${blocked.length} blocked records`} icon={ShieldAlert} />
+        <MetricCard label="Paid this month" value={money(paid.reduce((sum, event) => sum + finalNetPayout(event), 0))} detail={`${paid.length} completed settlement${paid.length === 1 ? "" : "s"}`} icon={Banknote} />
       </div>
 
       <Card>
-        <CardHeader className="space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><CardTitle>Settlement work queue</CardTitle><CardDescription>One row per event. Start with items that need attention.</CardDescription></div><div className="relative w-full lg:w-80"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search event or organizer" className="pl-9" /></div></div>
-          <div className="flex flex-wrap gap-2">{(["attention", "ready", "hold", "overdue", "paid", "all"] as QueueFilter[]).map((item) => <Button key={item} size="sm" variant={filter === item ? "default" : "outline"} onClick={() => setFilter(item)}>{item === "attention" ? "Needs attention" : item === "ready" ? "Ready to pay" : item === "hold" ? "In hold" : item === "overdue" ? "Overdue" : item === "paid" ? "Paid" : "All events"}</Button>)}</div>
+        <CardHeader className="space-y-4 border-b border-border">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <CardTitle>Event settlement records</CardTitle>
+              <CardDescription>Event lifecycle and payout status are tracked separately on every record.</CardDescription>
+            </div>
+            <div className="relative w-full lg:w-80">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search event or organizer" className="pl-9" />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(["all", "attention", "hold", "ready", "overdue", "paid"] as QueueFilter[]).map((item) => {
+              const label = item === "all" ? `All events (${events.length})` : item === "attention" ? `Needs action (${blocked.length})` : item === "hold" ? `In hold (${held.length})` : item === "ready" ? `Ready (${ready.length})` : item === "overdue" ? "Overdue" : `Paid (${paid.length})`;
+              return <Button key={item} size="sm" variant={filter === item ? "default" : "outline"} onClick={() => setFilter(item)}>{label}</Button>;
+            })}
+          </div>
         </CardHeader>
         <CardContent className="p-0">
-          {visible.length === 0 ? <div className="p-6"><EmptyQueue /></div> : <><div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[1080px] text-sm"><thead className="border-y border-border bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-5 py-3 text-left font-medium">Event / Organizer</th><th className="px-4 py-3 text-right font-medium">Registrations</th><th className="px-4 py-3 text-right font-medium">Gross</th><th className="px-4 py-3 text-right font-medium">Deductions</th><th className="px-4 py-3 text-right font-medium">Final payout</th><th className="px-4 py-3 text-left font-medium">Due</th><th className="px-4 py-3 text-left font-medium">Issues</th><th className="px-4 py-3 text-left font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Next action</th></tr></thead><tbody>{visible.map((event) => {
-            const openIssues = event.issues.filter((issue) => !issue.resolved).length;
-            const deductions = afterEventDeductions(event);
-            const action = event.afterStatus === "paid" ? "View receipt" : event.afterStatus === "hold" ? "Review hold" : event.afterStatus === "upcoming" ? "View forecast" : openIssues ? `Resolve ${openIssues} issues` : "Review payout";
-            return <tr key={event.id} className="border-b border-border last:border-0 hover:bg-muted/30"><td className="px-5 py-4"><button type="button" onClick={() => onOpen(event.id)} className="text-left"><p className="font-semibold hover:text-primary">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.organizer} · {event.eventDate}</p></button></td><td className="px-4 py-4 text-right">{event.registrations.paid.toLocaleString()}</td><td className="px-4 py-4 text-right">{money(event.gross)}</td><td className="px-4 py-4 text-right text-muted-foreground">−{money(deductions)}</td><td className="px-4 py-4 text-right font-bold">{money(finalNetPayout(event))}</td><td className="px-4 py-4">{event.dueDate}{overdueDays(event) > 0 && <Badge variant="destructive" className="ml-2">{overdueDays(event)}d overdue</Badge>}</td><td className="px-4 py-4">{openIssues ? <Badge variant="destructive">{openIssues} open</Badge> : <span className="text-success">No blockers</span>}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(event.afterStatus)}>{afterLabel[event.afterStatus]}</Badge></td><td className="px-5 py-4 text-right"><Button size="sm" variant="outline" onClick={() => onOpen(event.id)}>{action}<ChevronRight className="ml-1 h-4 w-4" /></Button></td></tr>;
-          })}</tbody></table></div><div className="space-y-3 p-4 md:hidden">{visible.map((event) => { const openIssues = event.issues.filter((issue) => !issue.resolved).length; return <button key={event.id} type="button" onClick={() => onOpen(event.id)} className="w-full rounded-xl border border-border p-4 text-left"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.organizer} · {event.eventDate}</p></div><Badge variant="outline" className={statusClass(event.afterStatus)}>{afterLabel[event.afterStatus]}</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">Final payout</p><p className="font-bold">{money(finalNetPayout(event))}</p></div><div><p className="text-xs text-muted-foreground">Due</p><p className={overdueDays(event) ? "font-semibold text-destructive" : "font-semibold"}>{overdueDays(event) ? `${overdueDays(event)}d overdue` : event.dueDate}</p></div><div><p className="text-xs text-muted-foreground">Registrations</p><p className="font-semibold">{event.registrations.paid.toLocaleString()}</p></div><div><p className="text-xs text-muted-foreground">Issues</p><p className={openIssues ? "font-semibold text-destructive" : "font-semibold text-success"}>{openIssues ? `${openIssues} open` : "No blockers"}</p></div></div><div className="mt-4 flex items-center justify-end text-sm font-semibold text-primary">Open settlement<ChevronRight className="ml-1 h-4 w-4" /></div></button>; })}</div></>}
+          {visible.length === 0 ? <div className="p-6"><EmptyQueue /></div> : (
+            <div className="divide-y divide-border" role="list" aria-label="Event settlement records">
+              {visible.map((event) => {
+                const issueCount = event.issues.filter((issue) => !issue.resolved).length;
+                const lateDays = overdueDays(event);
+                return (
+                  <article key={event.id} role="listitem" className="p-4 transition-colors hover:bg-muted/20 sm:p-5">
+                    <div className="flex flex-col gap-5 xl:flex-row xl:items-center">
+                      <div className="min-w-0 xl:w-[31%]">
+                        <button type="button" onClick={() => onOpen(event.id)} className="text-left">
+                          <h3 className="font-semibold leading-5 hover:text-primary">{event.event}</h3>
+                          <p className="mt-1 text-xs text-muted-foreground">{event.organizer} · {event.eventDate}</p>
+                        </button>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Badge variant="secondary">{eventStateLabel[event.eventState]}</Badge>
+                          <Badge variant="outline" className={statusClass(event.afterStatus)}>{afterLabel[event.afterStatus]}</Badge>
+                          {lateDays > 0 && <Badge variant="destructive">{lateDays}d overdue</Badge>}
+                        </div>
+                      </div>
+
+                      <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
+                        <div><dt className="text-xs text-muted-foreground">Paid registrations</dt><dd className="mt-1 font-semibold">{event.registrations.paid.toLocaleString()}</dd></div>
+                        <div><dt className="text-xs text-muted-foreground">Gross sales</dt><dd className="mt-1 font-semibold">{money(event.gross)}</dd></div>
+                        <div><dt className="text-xs text-muted-foreground">Deductions</dt><dd className="mt-1 font-semibold text-muted-foreground">−{money(afterEventDeductions(event))}</dd></div>
+                        <div><dt className="text-xs text-muted-foreground">Final payout</dt><dd className="mt-1 font-bold">{money(finalNetPayout(event))}</dd></div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Payout due</dt>
+                          <dd className={`mt-1 font-semibold ${lateDays > 0 ? "text-destructive" : ""}`}>{event.dueDate}</dd>
+                        </div>
+                      </dl>
+
+                      <div className="flex items-center justify-between gap-4 border-t border-border pt-4 xl:w-52 xl:flex-col xl:items-end xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
+                        <div className="text-left xl:text-right">
+                          <p className="text-xs text-muted-foreground">Exceptions</p>
+                          <p className={`mt-1 text-sm font-semibold ${issueCount ? "text-destructive" : "text-success"}`}>{issueCount ? `${issueCount} open` : "No open exceptions"}</p>
+                        </div>
+                        <Button size="sm" variant={event.afterStatus === "ready" ? "default" : "outline"} onClick={() => onOpen(event.id)}>{nextAction(event, issueCount)}<ChevronRight className="ml-1 h-4 w-4" /></Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -194,7 +305,7 @@ function AfterEventDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; on
 export type MonthlyView = "Jul 2026" | "Aug 2026" | "Sep 2026" | "Final settlement";
 
 function MonthlyDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; onOpen: (id: string, cycle: MonthlyView) => void }) {
-  const [filter, setFilter] = useState<QueueFilter>("attention");
+  const [filter, setFilter] = useState<QueueFilter>("all");
   const [search, setSearch] = useState("");
   const [cycleView, setCycleView] = useState<MonthlyView>("Sep 2026");
   const isFinal = cycleView === "Final settlement";
@@ -221,7 +332,7 @@ function MonthlyDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; onOpe
     return matchesText && matchesFilter;
   });
 
-  useEffect(() => setFilter(cycleView === "Jul 2026" || cycleView === "Aug 2026" ? "all" : "attention"), [cycleView]);
+  useEffect(() => setFilter("all"), [cycleView]);
 
   const labelFor = (status: string) => monthlyLabel[status as MonthlyPayoutStatus] ?? (status === "paid" ? "Advance paid" : status);
   const exportBatch = () => downloadCsv(`option-b-${cycleView.toLowerCase().replace(/ /g, "-")}.csv`, [["Event", "Organizer", "Cycle", "Status", "Previous advances", "Reserve", "Current amount", "Final balance"], ...visible.map(({ event, status, previous, reserve, amount }) => [event.event, event.organizer, cycleView, labelFor(status), previous, reserve, amount, isFinal ? finalTrueUpBalance(event) : ""])]);
@@ -432,8 +543,7 @@ export default function PayoutWorkflowPreview({ mode, initialEventId, initialCyc
 
   return (
     <div className="space-y-6 overflow-x-hidden text-foreground">
-      <FinanceNotice />
-      <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={reset}><RefreshCcw className="mr-2 h-4 w-4" />Reset demo data</Button></div>
+      <FinanceNotice onReset={reset} />
       {selected ? <EventDetail event={selected} mode={mode} monthlyView={mode === "monthly" ? selectedCycle : undefined} onBack={closeEvent} onUpdate={updateSelected} /> : mode === "after-event" ? <AfterEventDashboard events={events} onOpen={(id) => openEvent(id)} /> : <MonthlyDashboard events={events} onOpen={openEvent} />}
     </div>
   );
