@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   FileCheck2,
   History,
   Landmark,
+  LockKeyhole,
   ReceiptText,
   RefreshCcw,
   Search,
@@ -28,9 +29,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   finalNetPayout,
+  finalTrueUpBalance,
+  afterEventDeductions,
+  monthlyCycleAmounts,
+  overdueDays,
   payoutDemoEvents,
   totalAdvanced,
   totalReserve,
@@ -40,9 +46,9 @@ import {
 } from "@/data/payoutDemoData";
 
 export type PayoutWorkflowMode = "after-event" | "monthly";
-type QueueFilter = "attention" | "ready" | "hold" | "paid" | "all";
+type QueueFilter = "attention" | "ready" | "hold" | "overdue" | "paid" | "all";
 
-const STORAGE_KEY = "mytrails-payout-workflow-demo-v2";
+const STORAGE_KEY = "mytrails-payout-workflow-demo-v3";
 
 const money = (amount: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(amount);
@@ -52,6 +58,7 @@ const afterLabel: Record<AfterEventStatus, string> = {
   hold: "Refund hold",
   blocked: "Blocked",
   review: "Finance review",
+  approval: "Awaiting approval",
   ready: "Ready to transfer",
   paid: "Paid",
   failed: "Transfer failed",
@@ -61,17 +68,22 @@ const monthlyLabel: Record<MonthlyPayoutStatus, string> = {
   open: "Cycle open",
   blocked: "Blocked",
   review: "Finance review",
+  approval: "Awaiting approval",
   ready: "Ready to transfer",
   paid: "Advance paid",
   "true-up": "Final true-up",
+  "true-up-approval": "True-up awaiting approval",
   settled: "Settled",
   recovery: "Recovery required",
+  "recovery-open": "Awaiting repayment",
+  "recovery-partial": "Partially recovered",
+  recovered: "Recovered",
 };
 
 const statusClass = (status: AfterEventStatus | MonthlyPayoutStatus) => {
-  if (status === "paid" || status === "settled") return "bg-success/10 text-success border-success/30";
-  if (status === "blocked" || status === "failed" || status === "recovery") return "bg-destructive/10 text-destructive border-destructive/30";
-  if (status === "ready" || status === "review" || status === "true-up") return "bg-primary/10 text-primary border-primary/30";
+  if (status === "paid" || status === "settled" || status === "recovered") return "bg-success/10 text-success border-success/30";
+  if (status === "blocked" || status === "failed" || status === "recovery" || status === "recovery-open" || status === "recovery-partial") return "bg-destructive/10 text-destructive border-destructive/30";
+  if (status === "ready" || status === "review" || status === "approval" || status === "true-up" || status === "true-up-approval") return "bg-primary/10 text-primary border-primary/30";
   return "bg-warning/10 text-warning-foreground border-warning/30";
 };
 
@@ -85,6 +97,20 @@ function loadDemoEvents() {
     return cloneSeed();
   }
 }
+
+const downloadFile = (filename: string, content: string, type = "text/plain;charset=utf-8") => {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+};
+
+const csvCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+
+const downloadCsv = (filename: string, rows: Array<Array<string | number>>) =>
+  downloadFile(filename, rows.map((row) => row.map(csvCell).join(",")).join("\n"), "text/csv;charset=utf-8");
 
 function MetricCard({ label, value, detail, icon: Icon, active, onClick }: { label: string; value: string; detail: string; icon: typeof Banknote; active?: boolean; onClick?: () => void }) {
   return (
@@ -114,15 +140,17 @@ function AfterEventDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; on
   const [filter, setFilter] = useState<QueueFilter>("attention");
   const [search, setSearch] = useState("");
   const blocked = events.filter((event) => event.afterStatus === "blocked" || event.afterStatus === "failed");
-  const ready = events.filter((event) => event.afterStatus === "ready" || event.afterStatus === "review");
+  const ready = events.filter((event) => event.afterStatus === "ready" || event.afterStatus === "review" || event.afterStatus === "approval");
   const held = events.filter((event) => event.afterStatus === "hold");
+  const overdue = events.filter((event) => overdueDays(event) > 0);
   const paid = events.filter((event) => event.afterStatus === "paid");
   const visible = events.filter((event) => {
     const matchesText = `${event.event} ${event.organizer}`.toLowerCase().includes(search.toLowerCase());
     const matchesFilter = filter === "all" ||
-      (filter === "attention" && ["blocked", "failed", "review"].includes(event.afterStatus)) ||
-      (filter === "ready" && ["ready", "review"].includes(event.afterStatus)) ||
+      (filter === "attention" && (["blocked", "failed", "review", "approval"].includes(event.afterStatus) || overdueDays(event) > 0)) ||
+      (filter === "ready" && ["ready", "review", "approval"].includes(event.afterStatus)) ||
       (filter === "hold" && event.afterStatus === "hold") ||
+      (filter === "overdue" && overdueDays(event) > 0) ||
       (filter === "paid" && event.afterStatus === "paid");
     return matchesText && matchesFilter;
   });
@@ -131,15 +159,16 @@ function AfterEventDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; on
     <div className="space-y-6">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div><Badge variant="outline">Option A · Event settlement</Badge><h2 className="mt-2 text-2xl font-bold">Event settlement dashboard</h2><p className="mt-1 text-sm text-muted-foreground">Close each event once, after its refund hold and finance checks are complete.</p></div>
-        <Button variant="outline"><Download className="mr-2 h-4 w-4" />Export settlement report</Button>
+        <Button variant="outline" onClick={() => downloadCsv("option-a-settlements.csv", [["Event", "Organizer", "Status", "Gross", "Deductions", "Final payout", "Due", "Open issues"], ...visible.map((event) => [event.event, event.organizer, afterLabel[event.afterStatus], event.gross, afterEventDeductions(event), finalNetPayout(event), event.dueDate, event.issues.filter((issue) => !issue.resolved).length])])}><Download className="mr-2 h-4 w-4" />Export settlement report</Button>
       </div>
 
       {blocked.length > 0 && <button type="button" onClick={() => setFilter("attention")} className="flex w-full items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-left"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" /><div><p className="font-semibold">{blocked.length} settlements need immediate attention</p><p className="mt-1 text-sm text-muted-foreground">Includes unresolved disputes, reconciliation differences, and a rejected bank transfer.</p></div><ChevronRight className="ml-auto h-5 w-5" /></button>}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <MetricCard label="Ready to pay" value={money(ready.reduce((sum, event) => sum + finalNetPayout(event), 0))} detail={`${ready.length} events`} icon={WalletCards} active={filter === "ready"} onClick={() => setFilter("ready")} />
         <MetricCard label="In refund hold" value={`${held.length}`} detail={held[0] ? `Next release ${held[0].holdUntil}` : "No held events"} icon={Clock3} active={filter === "hold"} onClick={() => setFilter("hold")} />
         <MetricCard label="Blocked" value={`${blocked.length}`} detail={`${blocked.reduce((sum, event) => sum + event.issues.filter((issue) => !issue.resolved).length, 0)} open issues`} icon={ShieldAlert} active={filter === "attention"} onClick={() => setFilter("attention")} />
+        <MetricCard label="Overdue" value={`${overdue.length}`} detail={overdue.length ? `${Math.max(...overdue.map(overdueDays))} days maximum` : "No late payouts"} icon={AlertTriangle} active={filter === "overdue"} onClick={() => setFilter("overdue")} />
         <MetricCard label="Paid this month" value={money(paid.reduce((sum, event) => sum + finalNetPayout(event), 0))} detail={`${paid.length} settlements`} icon={Banknote} active={filter === "paid"} onClick={() => setFilter("paid")} />
         <MetricCard label="Held funds" value={money(events.filter((event) => event.afterStatus !== "paid").reduce((sum, event) => sum + Math.max(0, finalNetPayout(event)), 0))} detail="Across open events" icon={Landmark} active={filter === "all"} onClick={() => setFilter("all")} />
       </div>
@@ -147,68 +176,83 @@ function AfterEventDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; on
       <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><CardTitle>Settlement work queue</CardTitle><CardDescription>One row per event. Start with items that need attention.</CardDescription></div><div className="relative w-full lg:w-80"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search event or organizer" className="pl-9" /></div></div>
-          <div className="flex flex-wrap gap-2">{(["attention", "ready", "hold", "paid", "all"] as QueueFilter[]).map((item) => <Button key={item} size="sm" variant={filter === item ? "default" : "outline"} onClick={() => setFilter(item)}>{item === "attention" ? "Needs attention" : item === "ready" ? "Ready to pay" : item === "hold" ? "In hold" : item === "paid" ? "Paid" : "All events"}</Button>)}</div>
+          <div className="flex flex-wrap gap-2">{(["attention", "ready", "hold", "overdue", "paid", "all"] as QueueFilter[]).map((item) => <Button key={item} size="sm" variant={filter === item ? "default" : "outline"} onClick={() => setFilter(item)}>{item === "attention" ? "Needs attention" : item === "ready" ? "Ready to pay" : item === "hold" ? "In hold" : item === "overdue" ? "Overdue" : item === "paid" ? "Paid" : "All events"}</Button>)}</div>
         </CardHeader>
         <CardContent className="p-0">
-          {visible.length === 0 ? <div className="p-6"><EmptyQueue /></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1080px] text-sm"><thead className="border-y border-border bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-5 py-3 text-left font-medium">Event / Organizer</th><th className="px-4 py-3 text-right font-medium">Registrations</th><th className="px-4 py-3 text-right font-medium">Gross</th><th className="px-4 py-3 text-right font-medium">Deductions</th><th className="px-4 py-3 text-right font-medium">Final payout</th><th className="px-4 py-3 text-left font-medium">Due</th><th className="px-4 py-3 text-left font-medium">Issues</th><th className="px-4 py-3 text-left font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Next action</th></tr></thead><tbody>{visible.map((event) => {
+          {visible.length === 0 ? <div className="p-6"><EmptyQueue /></div> : <><div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[1080px] text-sm"><thead className="border-y border-border bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-5 py-3 text-left font-medium">Event / Organizer</th><th className="px-4 py-3 text-right font-medium">Registrations</th><th className="px-4 py-3 text-right font-medium">Gross</th><th className="px-4 py-3 text-right font-medium">Deductions</th><th className="px-4 py-3 text-right font-medium">Final payout</th><th className="px-4 py-3 text-left font-medium">Due</th><th className="px-4 py-3 text-left font-medium">Issues</th><th className="px-4 py-3 text-left font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Next action</th></tr></thead><tbody>{visible.map((event) => {
             const openIssues = event.issues.filter((issue) => !issue.resolved).length;
-            const deductions = event.refunded + event.pendingRefund + event.processingFees + event.platformFee + event.serviceFee - event.adjustment;
+            const deductions = afterEventDeductions(event);
             const action = event.afterStatus === "paid" ? "View receipt" : event.afterStatus === "hold" ? "Review hold" : event.afterStatus === "upcoming" ? "View forecast" : openIssues ? `Resolve ${openIssues} issues` : "Review payout";
-            return <tr key={event.id} className="border-b border-border last:border-0 hover:bg-muted/30"><td className="px-5 py-4"><button type="button" onClick={() => onOpen(event.id)} className="text-left"><p className="font-semibold hover:text-primary">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.organizer} · {event.eventDate}</p></button></td><td className="px-4 py-4 text-right">{event.registrations.paid.toLocaleString()}</td><td className="px-4 py-4 text-right">{money(event.gross)}</td><td className="px-4 py-4 text-right text-muted-foreground">−{money(deductions)}</td><td className="px-4 py-4 text-right font-bold">{money(finalNetPayout(event))}</td><td className="px-4 py-4">{event.dueDate}</td><td className="px-4 py-4">{openIssues ? <Badge variant="destructive">{openIssues} open</Badge> : <span className="text-success">No blockers</span>}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(event.afterStatus)}>{afterLabel[event.afterStatus]}</Badge></td><td className="px-5 py-4 text-right"><Button size="sm" variant="outline" onClick={() => onOpen(event.id)}>{action}<ChevronRight className="ml-1 h-4 w-4" /></Button></td></tr>;
-          })}</tbody></table></div>}
+            return <tr key={event.id} className="border-b border-border last:border-0 hover:bg-muted/30"><td className="px-5 py-4"><button type="button" onClick={() => onOpen(event.id)} className="text-left"><p className="font-semibold hover:text-primary">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.organizer} · {event.eventDate}</p></button></td><td className="px-4 py-4 text-right">{event.registrations.paid.toLocaleString()}</td><td className="px-4 py-4 text-right">{money(event.gross)}</td><td className="px-4 py-4 text-right text-muted-foreground">−{money(deductions)}</td><td className="px-4 py-4 text-right font-bold">{money(finalNetPayout(event))}</td><td className="px-4 py-4">{event.dueDate}{overdueDays(event) > 0 && <Badge variant="destructive" className="ml-2">{overdueDays(event)}d overdue</Badge>}</td><td className="px-4 py-4">{openIssues ? <Badge variant="destructive">{openIssues} open</Badge> : <span className="text-success">No blockers</span>}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(event.afterStatus)}>{afterLabel[event.afterStatus]}</Badge></td><td className="px-5 py-4 text-right"><Button size="sm" variant="outline" onClick={() => onOpen(event.id)}>{action}<ChevronRight className="ml-1 h-4 w-4" /></Button></td></tr>;
+          })}</tbody></table></div><div className="space-y-3 p-4 md:hidden">{visible.map((event) => { const openIssues = event.issues.filter((issue) => !issue.resolved).length; return <button key={event.id} type="button" onClick={() => onOpen(event.id)} className="w-full rounded-xl border border-border p-4 text-left"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.organizer} · {event.eventDate}</p></div><Badge variant="outline" className={statusClass(event.afterStatus)}>{afterLabel[event.afterStatus]}</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">Final payout</p><p className="font-bold">{money(finalNetPayout(event))}</p></div><div><p className="text-xs text-muted-foreground">Due</p><p className={overdueDays(event) ? "font-semibold text-destructive" : "font-semibold"}>{overdueDays(event) ? `${overdueDays(event)}d overdue` : event.dueDate}</p></div><div><p className="text-xs text-muted-foreground">Registrations</p><p className="font-semibold">{event.registrations.paid.toLocaleString()}</p></div><div><p className="text-xs text-muted-foreground">Issues</p><p className={openIssues ? "font-semibold text-destructive" : "font-semibold text-success"}>{openIssues ? `${openIssues} open` : "No blockers"}</p></div></div><div className="mt-4 flex items-center justify-end text-sm font-semibold text-primary">Open settlement<ChevronRight className="ml-1 h-4 w-4" /></div></button>; })}</div></>}
         </CardContent>
       </Card>
     </div>
   );
 }
 
-function MonthlyDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; onOpen: (id: string) => void }) {
+export type MonthlyView = "Jul 2026" | "Aug 2026" | "Sep 2026" | "Final settlement";
+
+function MonthlyDashboard({ events, onOpen }: { events: PayoutDemoEvent[]; onOpen: (id: string, cycle: MonthlyView) => void }) {
   const [filter, setFilter] = useState<QueueFilter>("attention");
   const [search, setSearch] = useState("");
-  const blocked = events.filter((event) => event.monthlyStatus === "blocked" || event.monthlyStatus === "recovery");
-  const ready = events.filter((event) => event.monthlyStatus === "ready" || event.monthlyStatus === "review" || event.monthlyStatus === "true-up");
-  const paid = events.filter((event) => event.monthlyStatus === "paid" || event.monthlyStatus === "settled");
-  const visible = events.filter((event) => {
-    const matchesText = `${event.event} ${event.organizer}`.toLowerCase().includes(search.toLowerCase());
-    const matchesFilter = filter === "all" ||
-      (filter === "attention" && ["blocked", "recovery", "true-up"].includes(event.monthlyStatus)) ||
-      (filter === "ready" && ["ready", "review"].includes(event.monthlyStatus)) ||
-      (filter === "hold" && event.monthlyStatus === "open") ||
-      (filter === "paid" && ["paid", "settled"].includes(event.monthlyStatus));
+  const [cycleView, setCycleView] = useState<MonthlyView>("Sep 2026");
+  const isFinal = cycleView === "Final settlement";
+  const records = events.flatMap((event) => {
+    const cycle = isFinal ? undefined : event.cycles.find((item) => item.label === cycleView);
+    const includeFinal = isFinal && ["true-up", "true-up-approval", "settled", "recovery", "recovery-open", "recovery-partial", "recovered"].includes(event.monthlyStatus);
+    if (!cycle && !includeFinal) return [];
+    const status = isFinal ? event.monthlyStatus : cycle!.status;
+    const amount = isFinal ? Math.abs(finalTrueUpBalance(event)) : cycle!.advance;
+    const reserve = isFinal ? totalReserve(event) : cycle!.reserve;
+    const cycleIndex = cycle ? event.cycles.findIndex((item) => item.id === cycle.id) : event.cycles.length;
+    const previous = event.cycles.slice(0, cycleIndex).filter((item) => item.status === "paid").reduce((sum, item) => sum + item.advance, 0);
+    const exposureAmount = previous + (!isFinal && cycle!.status !== "paid" ? amount : 0);
+    return [{ event, cycle, status, amount, reserve, previous, exposure: Math.min(100, Math.round((exposureAmount / event.advanceCap) * 100)) }];
+  });
+  const attentionStatuses = ["blocked", "true-up", "true-up-approval", "recovery", "recovery-open", "recovery-partial"];
+  const readyStatuses = ["ready", "review", "approval", "true-up", "true-up-approval"];
+  const paidStatuses = ["paid", "settled", "recovered"];
+  const blocked = records.filter((record) => attentionStatuses.includes(record.status));
+  const ready = records.filter((record) => readyStatuses.includes(record.status));
+  const visible = records.filter((record) => {
+    const matchesText = `${record.event.event} ${record.event.organizer}`.toLowerCase().includes(search.toLowerCase());
+    const matchesFilter = filter === "all" || (filter === "attention" && attentionStatuses.includes(record.status)) || (filter === "ready" && readyStatuses.includes(record.status)) || (filter === "hold" && record.status === "open") || (filter === "paid" && paidStatuses.includes(record.status));
     return matchesText && matchesFilter;
   });
-  const currentAdvance = (event: PayoutDemoEvent) => event.cycles[event.cycles.length - 1]?.advance ?? 0;
+
+  useEffect(() => setFilter(cycleView === "Jul 2026" || cycleView === "Aug 2026" ? "all" : "attention"), [cycleView]);
+
+  const labelFor = (status: string) => monthlyLabel[status as MonthlyPayoutStatus] ?? (status === "paid" ? "Advance paid" : status);
+  const exportBatch = () => downloadCsv(`option-b-${cycleView.toLowerCase().replace(/ /g, "-")}.csv`, [["Event", "Organizer", "Cycle", "Status", "Previous advances", "Reserve", "Current amount", "Final balance"], ...visible.map(({ event, status, previous, reserve, amount }) => [event.event, event.organizer, cycleView, labelFor(status), previous, reserve, amount, isFinal ? finalTrueUpBalance(event) : ""])]);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between"><div><Badge variant="outline">Option B · Monthly advances</Badge><h2 className="mt-2 text-2xl font-bold">Monthly payout command center</h2><p className="mt-1 text-sm text-muted-foreground">Operate recurring advances, retain risk reserves, and reconcile every event at final true-up.</p></div><div className="flex gap-2"><Button variant="outline"><CalendarClock className="mr-2 h-4 w-4" />September 2026</Button><Button variant="outline"><Download className="mr-2 h-4 w-4" />Export batch</Button></div></div>
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between"><div><Badge variant="outline">Option B · Monthly advances</Badge><h2 className="mt-2 text-2xl font-bold">Monthly payout command center</h2><p className="mt-1 text-sm text-muted-foreground">Operate recurring advances, retain risk reserves, and reconcile every event at final true-up.</p></div><Button variant="outline" onClick={exportBatch}><Download className="mr-2 h-4 w-4" />Export {cycleView}</Button></div>
 
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><p className="font-semibold">September cycle closes in 9 days</p><p className="mt-1 text-sm text-muted-foreground">Transactions after 30 Sep move to October. Advances remain provisional until each event's final settlement.</p></div><div className="flex flex-wrap gap-5 text-sm"><div><span className="text-muted-foreground">Eligible</span><p className="font-bold">{ready.length} events</p></div><div><span className="text-muted-foreground">Blocked</span><p className="font-bold text-destructive">{blocked.length} events</p></div><div><span className="text-muted-foreground">Proposed</span><p className="font-bold">{money(ready.reduce((sum, event) => sum + currentAdvance(event), 0))}</p></div></div></div></div>
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Payout cycle">{(["Jul 2026", "Aug 2026", "Sep 2026", "Final settlement"] as MonthlyView[]).map((cycle) => <Button key={cycle} role="tab" aria-selected={cycleView === cycle} variant={cycleView === cycle ? "default" : "outline"} onClick={() => setCycleView(cycle)}><CalendarClock className="mr-2 h-4 w-4" />{cycle}</Button>)}</div>
+
+      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><p className="font-semibold">{isFinal ? "Final settlement reconciles every advance after the event" : cycleView === "Sep 2026" ? "September cycle closes in 9 days" : `${cycleView} cycle is locked`}</p><p className="mt-1 text-sm text-muted-foreground">{isFinal ? "Positive balances become final payments; negative balances enter the recovery workflow." : `Transactions and the calculation snapshot for ${cycleView} remain visible for audit.`}</p></div><div className="flex flex-wrap gap-5 text-sm"><div><span className="text-muted-foreground">Records</span><p className="font-bold">{records.length}</p></div><div><span className="text-muted-foreground">Attention</span><p className="font-bold text-destructive">{blocked.length}</p></div><div><span className="text-muted-foreground">Payable</span><p className="font-bold">{money(ready.reduce((sum, record) => sum + record.amount, 0))}</p></div></div></div></div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="Payable this cycle" value={money(ready.reduce((sum, event) => sum + currentAdvance(event), 0))} detail={`${ready.length} batches`} icon={CircleDollarSign} active={filter === "ready"} onClick={() => setFilter("ready")} />
-        <MetricCard label="Reserve retained" value={money(events.reduce((sum, event) => sum + totalReserve(event), 0))} detail="Across all cycles" icon={ShieldCheck} />
-        <MetricCard label="Blocked advances" value={`${blocked.length}`} detail="Risk or reconciliation" icon={ShieldAlert} active={filter === "attention"} onClick={() => setFilter("attention")} />
+        <MetricCard label={isFinal ? "Final payments" : "Payable this cycle"} value={money(ready.reduce((sum, record) => sum + record.amount, 0))} detail={`${ready.length} records`} icon={CircleDollarSign} active={filter === "ready"} onClick={() => setFilter("ready")} />
+        <MetricCard label="Reserve retained" value={money(records.reduce((sum, record) => sum + record.reserve, 0))} detail={isFinal ? "Released through true-up" : cycleView} icon={ShieldCheck} />
+        <MetricCard label={isFinal ? "Recovery cases" : "Blocked advances"} value={`${blocked.length}`} detail="Risk or reconciliation" icon={ShieldAlert} active={filter === "attention"} onClick={() => setFilter("attention")} />
         <MetricCard label="Advanced to date" value={money(events.reduce((sum, event) => sum + totalAdvanced(event), 0))} detail="All organizers" icon={TrendingUp} active={filter === "paid"} onClick={() => setFilter("paid")} />
-        <MetricCard label="Final true-ups" value={`${events.filter((event) => event.monthlyStatus === "true-up" || event.monthlyStatus === "recovery").length}`} detail="Pay or recover balance" icon={RefreshCcw} active={filter === "all"} onClick={() => setFilter("all")} />
+        <MetricCard label="Final true-ups" value={`${events.filter((event) => ["true-up", "true-up-approval", "recovery", "recovery-open", "recovery-partial"].includes(event.monthlyStatus)).length}`} detail="Pay or recover balance" icon={RefreshCcw} active={isFinal && filter === "all"} onClick={() => { setCycleView("Final settlement"); setFilter("all"); }} />
       </div>
 
       <Card>
-        <CardHeader className="space-y-4"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><CardTitle>September payout batches</CardTitle><CardDescription>One row per event cycle, with cumulative exposure alongside this month's advance.</CardDescription></div><div className="relative w-full lg:w-80"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search event or organizer" className="pl-9" /></div></div><div className="flex flex-wrap gap-2">{(["attention", "ready", "hold", "paid", "all"] as QueueFilter[]).map((item) => <Button key={item} size="sm" variant={filter === item ? "default" : "outline"} onClick={() => setFilter(item)}>{item === "attention" ? "Needs attention" : item === "ready" ? "Ready for review" : item === "hold" ? "Cycle open" : item === "paid" ? "Paid / settled" : "All batches"}</Button>)}</div></CardHeader>
-        <CardContent className="p-0">{visible.length === 0 ? <div className="p-6"><EmptyQueue /></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1160px] text-sm"><thead className="border-y border-border bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-5 py-3 text-left font-medium">Event / Cycle</th><th className="px-4 py-3 text-right font-medium">Cleared sales</th><th className="px-4 py-3 text-right font-medium">Previous advances</th><th className="px-4 py-3 text-right font-medium">Reserve</th><th className="px-4 py-3 text-right font-medium">This cycle</th><th className="px-4 py-3 text-left font-medium">Exposure</th><th className="px-4 py-3 text-left font-medium">Issues</th><th className="px-4 py-3 text-left font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Action</th></tr></thead><tbody>{visible.map((event) => {
-          const cycle = event.cycles[event.cycles.length - 1];
-          const previous = Math.max(0, totalAdvanced(event) - (cycle?.status === "paid" ? cycle.advance : 0));
-          const exposure = Math.min(100, Math.round(((totalAdvanced(event) + (cycle?.status === "paid" ? 0 : cycle?.advance ?? 0)) / event.advanceCap) * 100));
-          const openIssues = event.issues.filter((issue) => !issue.resolved).length;
-          return <tr key={event.id} className="border-b border-border last:border-0 hover:bg-muted/30"><td className="px-5 py-4"><button type="button" onClick={() => onOpen(event.id)} className="text-left"><p className="font-semibold hover:text-primary">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{cycle?.label ?? "Final settlement"} · {event.organizer}</p></button></td><td className="px-4 py-4 text-right">{money(cycle?.clearedSales ?? 0)}</td><td className="px-4 py-4 text-right">{money(previous)}</td><td className="px-4 py-4 text-right text-warning-foreground">{money(cycle?.reserve ?? 0)}</td><td className="px-4 py-4 text-right font-bold">{money(cycle?.advance ?? Math.abs(finalNetPayout(event) - totalAdvanced(event)))}</td><td className="px-4 py-4"><div className="w-28"><div className="mb-1 flex justify-between text-[10px]"><span>{exposure}%</span><span>cap</span></div><Progress value={exposure} className="h-1.5" /></div></td><td className="px-4 py-4">{openIssues ? <Badge variant="destructive">{openIssues} open</Badge> : <span className="text-success">Eligible</span>}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(event.monthlyStatus)}>{monthlyLabel[event.monthlyStatus]}</Badge></td><td className="px-5 py-4 text-right"><Button size="sm" variant="outline" onClick={() => onOpen(event.id)}>{event.monthlyStatus === "recovery" ? "Review recovery" : event.monthlyStatus === "settled" ? "View statement" : "Open batch"}<ChevronRight className="ml-1 h-4 w-4" /></Button></td></tr>;
-        })}</tbody></table></div>}</CardContent>
+        <CardHeader className="space-y-4"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><CardTitle>{cycleView} payout records</CardTitle><CardDescription>{isFinal ? "Final entitlement minus advances already transferred. Reserve is not added twice." : "One row per event cycle, with cumulative exposure beside the selected advance."}</CardDescription></div><div className="relative w-full lg:w-80"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search event or organizer" className="pl-9" /></div></div><div className="flex flex-wrap gap-2">{(["attention", "ready", "hold", "paid", "all"] as QueueFilter[]).map((item) => <Button key={item} size="sm" variant={filter === item ? "default" : "outline"} onClick={() => setFilter(item)}>{item === "attention" ? "Needs attention" : item === "ready" ? "Ready for review" : item === "hold" ? "Cycle open" : item === "paid" ? "Paid / settled" : "All records"}</Button>)}</div></CardHeader>
+        <CardContent className="p-0">{visible.length === 0 ? <div className="p-6"><EmptyQueue /></div> : <><div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[1160px] text-sm"><thead className="border-y border-border bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-5 py-3 text-left font-medium">Event / Cycle</th><th className="px-4 py-3 text-right font-medium">Cleared sales</th><th className="px-4 py-3 text-right font-medium">Previous advances</th><th className="px-4 py-3 text-right font-medium">Reserve</th><th className="px-4 py-3 text-right font-medium">{isFinal ? "Balance" : "This cycle"}</th><th className="px-4 py-3 text-left font-medium">Exposure</th><th className="px-4 py-3 text-left font-medium">Issues</th><th className="px-4 py-3 text-left font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Action</th></tr></thead><tbody>{visible.map(({ event, cycle, status, amount, reserve, previous, exposure }) => { const openIssues = event.issues.filter((issue) => !issue.resolved).length; const balance = finalTrueUpBalance(event); return <tr key={`${event.id}-${cycleView}`} className="border-b border-border last:border-0 hover:bg-muted/30"><td className="px-5 py-4"><button type="button" onClick={() => onOpen(event.id, cycleView)} className="text-left"><p className="font-semibold hover:text-primary">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{cycleView} · {event.organizer}</p></button></td><td className="px-4 py-4 text-right">{money(cycle?.clearedSales ?? event.gross)}</td><td className="px-4 py-4 text-right">{money(previous)}</td><td className="px-4 py-4 text-right text-warning-foreground">{money(reserve)}</td><td className={`px-4 py-4 text-right font-bold ${isFinal && balance < 0 ? "text-destructive" : ""}`}>{isFinal && balance < 0 ? `Recover ${money(Math.abs(balance))}` : money(amount)}</td><td className="px-4 py-4"><div className="w-28"><div className="mb-1 flex justify-between text-[10px]"><span>{exposure}%</span><span>cap</span></div><Progress value={exposure} className="h-1.5" /></div></td><td className="px-4 py-4">{openIssues ? <Badge variant="destructive">{openIssues} open</Badge> : <span className="text-success">Eligible</span>}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(status as MonthlyPayoutStatus)}>{labelFor(status)}</Badge></td><td className="px-5 py-4 text-right"><Button size="sm" variant="outline" onClick={() => onOpen(event.id, cycleView)}>{balance < 0 && isFinal ? "Review recovery" : paidStatuses.includes(status) ? "View statement" : "Open record"}<ChevronRight className="ml-1 h-4 w-4" /></Button></td></tr>; })}</tbody></table></div><div className="space-y-3 p-4 md:hidden">{visible.map(({ event, status, amount }) => { const balance = finalTrueUpBalance(event); const openIssues = event.issues.filter((issue) => !issue.resolved).length; return <button key={`${event.id}-${cycleView}-mobile`} type="button" onClick={() => onOpen(event.id, cycleView)} className="w-full rounded-xl border border-border p-4 text-left"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{cycleView} · {event.organizer}</p></div><Badge variant="outline" className={statusClass(status as MonthlyPayoutStatus)}>{labelFor(status)}</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">{isFinal ? "Final balance" : "This cycle"}</p><p className={isFinal && balance < 0 ? "font-bold text-destructive" : "font-bold"}>{isFinal && balance < 0 ? `Recover ${money(Math.abs(balance))}` : money(amount)}</p></div><div><p className="text-xs text-muted-foreground">Open issues</p><p className={openIssues ? "font-semibold text-destructive" : "font-semibold text-success"}>{openIssues || "None"}</p></div></div><div className="mt-4 flex items-center justify-end text-sm font-semibold text-primary">Open record<ChevronRight className="ml-1 h-4 w-4" /></div></button>; })}</div></>}</CardContent>
       </Card>
     </div>
   );
 }
 
-function CalculationRows({ event, mode }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode }) {
-  const latest = event.cycles[event.cycles.length - 1];
+function CalculationRows({ event, mode, monthlyView }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode; monthlyView?: MonthlyView }) {
+  const cycle = monthlyView && monthlyView !== "Final settlement" ? event.cycles.find((item) => item.label === monthlyView) : event.cycles[event.cycles.length - 1];
+  const isFinal = mode === "monthly" && monthlyView === "Final settlement";
   const rows = mode === "after-event" ? [
     ["Gross registration sales", event.gross],
     ["Refunded", -event.refunded],
@@ -217,14 +261,18 @@ function CalculationRows({ event, mode }: { event: PayoutDemoEvent; mode: Payout
     ["Platform commission", -event.platformFee],
     ["Service fee", -event.serviceFee],
     ["Manual adjustments", event.adjustment],
+  ] as const : isFinal ? [
+    ["Final net entitlement", finalNetPayout(event)],
+    ["Advances already transferred", -totalAdvanced(event)],
   ] as const : [
-    ["Cleared sales this cycle", latest?.clearedSales ?? 0],
-    ["Refunds this cycle", -(latest?.refunds ?? 0)],
-    ["Provisional fees", -(latest?.fees ?? 0)],
-    [`Risk reserve ${event.reserveRate}%`, -(latest?.reserve ?? 0)],
+    ["Cleared sales this cycle", cycle?.clearedSales ?? 0],
+    ["Refunds this cycle", -(cycle?.refunds ?? 0)],
+    ["Provisional fees", -(cycle?.fees ?? 0)],
+    [`Risk reserve ${event.reserveRate}%`, -(cycle?.reserve ?? 0)],
   ] as const;
-  const total = mode === "after-event" ? finalNetPayout(event) : latest?.advance ?? 0;
-  return <div className="space-y-1">{rows.map(([label, value]) => <button type="button" key={label} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-muted"><span className="text-muted-foreground">{label}</span><span className={value < 0 ? "text-muted-foreground" : "font-medium"}>{value < 0 ? "−" : value > 0 && label === "Manual adjustments" ? "+" : ""}{money(Math.abs(value))}</span></button>)}<div className="mt-2 flex items-center justify-between border-t border-border px-3 pt-4"><span className="font-semibold">{mode === "after-event" ? "Final organizer payout" : "Monthly advance"}</span><span className="text-xl font-bold text-success">{money(total)}</span></div></div>;
+  const total = mode === "after-event" ? finalNetPayout(event) : isFinal ? finalTrueUpBalance(event) : cycle?.advance ?? 0;
+  const totalLabel = mode === "after-event" ? "Final organizer payout" : isFinal ? total < 0 ? "Organizer repayment required" : "Final payment due" : "Monthly advance";
+  return <div className="space-y-1">{rows.map(([label, value]) => <button type="button" key={label} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-muted"><span className="text-muted-foreground">{label}</span><span className={value < 0 ? "text-muted-foreground" : "font-medium"}>{value < 0 ? "−" : value > 0 && label === "Manual adjustments" ? "+" : ""}{money(Math.abs(value))}</span></button>)}<div className="mt-2 flex items-center justify-between border-t border-border px-3 pt-4"><span className="font-semibold">{totalLabel}</span><span className={`text-xl font-bold ${total < 0 ? "text-destructive" : "text-success"}`}>{total < 0 ? `−${money(Math.abs(total))}` : money(total)}</span></div>{isFinal && <p className="px-3 pt-2 text-xs text-muted-foreground">Reserve is already reflected in the lower advances and is not added again during true-up.</p>}</div>;
 }
 
 function ReadinessChecklist({ event, mode }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode }) {
@@ -244,43 +292,58 @@ function ReadinessChecklist({ event, mode }: { event: PayoutDemoEvent; mode: Pay
   return <div className="space-y-3">{checks.map(([label, passed]) => <div key={String(label)} className="flex items-center gap-2 text-sm">{passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" /> : <XCircle className="h-4 w-4 shrink-0 text-destructive" />}<span>{label}</span></div>)}</div>;
 }
 
-function OrganizerStatement({ event, mode }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode }) {
-  const latest = event.cycles[event.cycles.length - 1];
-  const amount = mode === "after-event" ? finalNetPayout(event) : event.monthlyStatus === "settled" ? finalNetPayout(event) - totalAdvanced(event) + totalReserve(event) : latest?.advance ?? 0;
-  return <Card className="border-success/30 bg-success/5"><CardHeader><div className="flex items-start justify-between gap-3"><div><Badge className="bg-success text-success-foreground">Organizer view</Badge><CardTitle className="mt-3 flex items-center gap-2"><ReceiptText className="h-5 w-5" />{mode === "after-event" ? "Final payout receipt" : event.monthlyStatus === "settled" ? "Final settlement statement" : "Monthly advance statement"}</CardTitle><CardDescription>Preview of the document available to {event.organizer}.</CardDescription></div><Button variant="outline" size="sm"><Download className="mr-2 h-4 w-4" />Download PDF</Button></div></CardHeader><CardContent><div className="grid gap-4 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Amount</p><p className="mt-1 text-2xl font-bold">{money(amount)}</p></div><div><p className="text-xs text-muted-foreground">Paid to</p><p className="mt-1 font-semibold">{event.bank}</p><p className="text-xs text-muted-foreground">{event.accountName}</p></div><div><p className="text-xs text-muted-foreground">Reference</p><p className="mt-1 font-semibold">{event.payoutReference ?? latest?.reference ?? "DEMO-TRANSFER-2026"}</p></div></div>{mode === "monthly" && <p className="mt-4 rounded-lg bg-background p-3 text-xs text-muted-foreground">This advance is provisional. The final registration bracket, refunds, reserves, and earlier advances will be reconciled after the event.</p>}</CardContent></Card>;
+function OrganizerStatement({ event, mode, monthlyView }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode; monthlyView?: MonthlyView }) {
+  const cycle = monthlyView && monthlyView !== "Final settlement" ? event.cycles.find((item) => item.label === monthlyView) : event.cycles[event.cycles.length - 1];
+  const isFinal = mode === "monthly" && monthlyView === "Final settlement";
+  const balance = finalTrueUpBalance(event);
+  const amount = mode === "after-event" ? finalNetPayout(event) : isFinal ? Math.abs(balance) : cycle?.advance ?? 0;
+  const title = mode === "after-event" ? "Final payout receipt" : isFinal ? balance < 0 ? "Recovery settlement statement" : "Final settlement statement" : "Monthly advance statement";
+  const content = [`MYTRAILS ${title.toUpperCase()}`, `Event: ${event.event}`, `Organizer: ${event.organizer}`, `Amount: ${money(amount)}`, `Account: ${event.bank}`, `Reference: ${event.payoutReference ?? cycle?.reference ?? "DEMO-TRANSFER-2026"}`, isFinal ? `Final net entitlement: ${money(finalNetPayout(event))}` : "", isFinal ? `Advances already transferred: ${money(totalAdvanced(event))}` : ""].filter(Boolean).join("\n");
+  return <Card className="border-success/30 bg-success/5"><CardHeader><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><Badge className="bg-success text-success-foreground">Organizer view</Badge><CardTitle className="mt-3 flex items-center gap-2"><ReceiptText className="h-5 w-5" />{title}</CardTitle><CardDescription>Preview of the document available to {event.organizer}.</CardDescription></div><Button variant="outline" size="sm" onClick={() => downloadFile(`${event.id}-${isFinal ? "final-settlement" : "payout-statement"}.txt`, content)}><Download className="mr-2 h-4 w-4" />Download statement</Button></div></CardHeader><CardContent><div className="grid gap-4 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">{isFinal && balance < 0 ? "Recovered" : "Amount"}</p><p className="mt-1 text-2xl font-bold">{money(amount)}</p></div><div><p className="text-xs text-muted-foreground">{isFinal && balance < 0 ? "Recovered from" : "Paid to"}</p><p className="mt-1 font-semibold">{event.bank}</p><p className="text-xs text-muted-foreground">{event.accountName}</p></div><div><p className="text-xs text-muted-foreground">Reference</p><p className="mt-1 font-semibold">{event.payoutReference ?? cycle?.reference ?? "DEMO-TRANSFER-2026"}</p></div></div>{mode === "monthly" && !isFinal && <p className="mt-4 rounded-lg bg-background p-3 text-xs text-muted-foreground">This advance is provisional. The final registration bracket, refunds, reserves, and earlier advances will be reconciled after the event.</p>}{isFinal && <p className="mt-4 rounded-lg bg-background p-3 text-xs text-muted-foreground">Final entitlement {money(finalNetPayout(event))} minus advances {money(totalAdvanced(event))}. Reserve is not added twice.</p>}</CardContent></Card>;
 }
 
-function EventDetail({ event, mode, onBack, onUpdate }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode; onBack: () => void; onUpdate: (updater: (event: PayoutDemoEvent) => PayoutDemoEvent) => void }) {
+function EventDetail({ event, mode, monthlyView, onBack, onUpdate }: { event: PayoutDemoEvent; mode: PayoutWorkflowMode; monthlyView?: MonthlyView; onBack: () => void; onUpdate: (updater: (event: PayoutDemoEvent) => PayoutDemoEvent) => void }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reference, setReference] = useState("SCB-210926-1842");
+  const [proofName, setProofName] = useState("");
+  const [reserveRate, setReserveRate] = useState(event.reserveRate);
+  const [reserveReason, setReserveReason] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const openIssues = event.issues.filter((issue) => !issue.resolved);
-  const latest = event.cycles[event.cycles.length - 1];
+  const isFinalView = mode === "monthly" && monthlyView === "Final settlement";
+  const latest = monthlyView && monthlyView !== "Final settlement" ? event.cycles.find((cycle) => cycle.label === monthlyView) : event.cycles[event.cycles.length - 1];
   const net = finalNetPayout(event);
   const advanced = totalAdvanced(event);
   const proposed = latest?.status === "paid" ? 0 : latest?.advance ?? 0;
   const exposure = Math.min(100, Math.round(((advanced + proposed) / event.advanceCap) * 100));
-  const status = mode === "after-event" ? event.afterStatus : event.monthlyStatus;
-  const isComplete = mode === "after-event" ? event.afterStatus === "paid" : event.monthlyStatus === "paid" || event.monthlyStatus === "settled";
+  const status = mode === "after-event" ? event.afterStatus : isFinalView ? event.monthlyStatus : latest?.status ?? event.monthlyStatus;
+  const isComplete = mode === "after-event" ? event.afterStatus === "paid" : isFinalView ? event.monthlyStatus === "settled" || event.monthlyStatus === "recovered" : latest?.status === "paid";
 
-  const resolveIssues = () => onUpdate((current) => ({ ...current, issues: current.issues.map((issue) => ({ ...issue, resolved: true })), reconciliationDifference: 0, afterStatus: mode === "after-event" ? "review" : current.afterStatus, monthlyStatus: mode === "monthly" ? "review" : current.monthlyStatus }));
+  const resolveIssues = () => onUpdate((current) => ({ ...current, issues: current.issues.map((issue) => ({ ...issue, resolved: true })), reconciliationDifference: 0, afterStatus: mode === "after-event" ? "review" : current.afterStatus, monthlyStatus: mode === "monthly" ? "review" : current.monthlyStatus, cycles: mode === "monthly" && latest ? current.cycles.map((cycle) => cycle.id === latest.id ? { ...cycle, status: "review" } : cycle) : current.cycles }));
 
   const primary = useMemo(() => {
     if (mode === "after-event") {
       if (event.afterStatus === "upcoming") return { label: "Event has not ended", disabled: true, next: event.afterStatus };
       if (event.afterStatus === "hold") return { label: "Simulate hold complete", disabled: false, next: "review" as AfterEventStatus };
       if (event.afterStatus === "blocked" || event.afterStatus === "failed") return { label: "Resolve demo blockers", disabled: false, next: "review" as AfterEventStatus };
-      if (event.afterStatus === "review") return { label: "Approve final payout", disabled: openIssues.some((issue) => issue.severity === "blocking"), next: "ready" as AfterEventStatus };
-      if (event.afterStatus === "ready") return { label: "Record transfer", disabled: !reference.trim(), next: "paid" as AfterEventStatus };
+      if (event.afterStatus === "review") return { label: "Submit for approval", disabled: openIssues.some((issue) => issue.severity === "blocking"), next: "approval" as AfterEventStatus };
+      if (event.afterStatus === "approval") return { label: "Approve final payout", disabled: false, next: "ready" as AfterEventStatus };
+      if (event.afterStatus === "ready") return { label: "Record transfer", disabled: !reference.trim() || !proofName, next: "paid" as AfterEventStatus };
       return null;
     }
+    if (!isFinalView && latest?.status === "paid") return null;
     if (event.monthlyStatus === "open") return { label: "Close September cycle", disabled: false, next: "review" as MonthlyPayoutStatus };
     if (event.monthlyStatus === "blocked") return { label: "Resolve demo blockers", disabled: false, next: "review" as MonthlyPayoutStatus };
-    if (event.monthlyStatus === "review") return { label: "Approve monthly advance", disabled: openIssues.some((issue) => issue.severity === "blocking"), next: "ready" as MonthlyPayoutStatus };
-    if (event.monthlyStatus === "ready") return { label: "Record monthly transfer", disabled: !reference.trim(), next: "paid" as MonthlyPayoutStatus };
-    if (event.monthlyStatus === "true-up") return { label: "Approve final true-up", disabled: false, next: "settled" as MonthlyPayoutStatus };
-    if (event.monthlyStatus === "recovery") return { label: "Create recovery case", disabled: false, next: "settled" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "review") return { label: "Submit for approval", disabled: openIssues.some((issue) => issue.severity === "blocking"), next: "approval" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "approval") return { label: "Approve monthly advance", disabled: false, next: "ready" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "ready") return { label: "Record monthly transfer", disabled: !reference.trim() || !proofName, next: "paid" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "true-up") return { label: "Submit final true-up for approval", disabled: false, next: "true-up-approval" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "true-up-approval") return { label: "Approve final true-up", disabled: false, next: "settled" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "recovery") return { label: "Create recovery case", disabled: false, next: "recovery-open" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "recovery-open") return { label: "Record partial repayment", disabled: false, next: "recovery-partial" as MonthlyPayoutStatus };
+    if (event.monthlyStatus === "recovery-partial") return { label: "Mark fully recovered", disabled: false, next: "recovered" as MonthlyPayoutStatus };
     return null;
-  }, [event, mode, openIssues, reference]);
+  }, [event, mode, openIssues, reference, proofName, isFinalView, latest]);
 
   const commitPrimary = () => {
     if (!primary) return;
@@ -292,9 +355,11 @@ function EventDetail({ event, mode, onBack, onUpdate }: { event: PayoutDemoEvent
     onUpdate((current) => {
       const next = { ...current };
       if (mode === "after-event") next.afterStatus = primary.next as AfterEventStatus;
-      else next.monthlyStatus = primary.next as MonthlyPayoutStatus;
-      if (primary.next === "paid" || primary.next === "settled") next.payoutReference = reference;
-      if (mode === "monthly" && primary.next === "paid") next.cycles = current.cycles.map((cycle, index) => index === current.cycles.length - 1 ? { ...cycle, status: "paid", reference } : cycle);
+      else {
+        next.monthlyStatus = primary.next as MonthlyPayoutStatus;
+        if (latest && ["review", "approval", "ready", "paid"].includes(primary.next)) next.cycles = current.cycles.map((cycle) => cycle.id === latest.id ? { ...cycle, status: primary.next as "review" | "approval" | "ready" | "paid", ...(primary.next === "paid" ? { reference } : {}) } : cycle);
+      }
+      if (primary.next === "paid" || primary.next === "settled" || primary.next === "recovered") next.payoutReference = reference;
       return next;
     });
     setConfirmOpen(false);
@@ -303,7 +368,7 @@ function EventDetail({ event, mode, onBack, onUpdate }: { event: PayoutDemoEvent
   return (
     <div className="space-y-6">
       <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4" />Back to {mode === "after-event" ? "settlements" : "monthly batches"}</Button>
-      <div className="sticky top-16 z-20 rounded-xl border border-border bg-card/95 p-4 shadow-sm backdrop-blur"><div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-bold">{event.event}</h2><Badge variant="outline" className={statusClass(status)}>{mode === "after-event" ? afterLabel[event.afterStatus] : monthlyLabel[event.monthlyStatus]}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{event.organizer} · {event.eventDate} · {mode === "after-event" ? `Due ${event.dueDate}` : latest?.label}</p></div><div className="flex flex-wrap items-center gap-4"><div className="text-right"><p className="text-xs text-muted-foreground">{mode === "after-event" ? "Final payout" : event.monthlyStatus === "true-up" ? "Final balance" : "This cycle"}</p><p className="text-xl font-bold">{money(mode === "after-event" ? net : event.monthlyStatus === "true-up" ? net - advanced + totalReserve(event) : latest?.advance ?? 0)}</p></div>{primary && <Button disabled={primary.disabled} onClick={() => setConfirmOpen(true)}>{primary.label}<ArrowRight className="ml-2 h-4 w-4" /></Button>}</div></div>{primary?.disabled && <p className="mt-3 text-right text-xs text-destructive">Resolve blocking issues or complete the required transfer reference before continuing.</p>}</div>
+      <div className="sticky top-16 z-20 rounded-xl border border-border bg-card/95 p-4 shadow-sm backdrop-blur"><div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-bold">{event.event}</h2><Badge variant="outline" className={statusClass(status as AfterEventStatus | MonthlyPayoutStatus)}>{mode === "after-event" ? afterLabel[event.afterStatus] : monthlyLabel[status as MonthlyPayoutStatus]}</Badge>{mode === "after-event" && overdueDays(event) > 0 && <Badge variant="destructive">{overdueDays(event)} days overdue</Badge>}</div><p className="mt-1 text-sm text-muted-foreground">{event.organizer} · {event.eventDate} · {mode === "after-event" ? `Due ${event.dueDate}` : monthlyView ?? latest?.label}</p></div><div className="flex flex-wrap items-center gap-4"><div className="text-right"><p className="text-xs text-muted-foreground">{mode === "after-event" ? "Final payout" : isFinalView ? finalTrueUpBalance(event) < 0 ? "Recovery required" : "Final payment" : "This cycle"}</p><p className={`text-xl font-bold ${isFinalView && finalTrueUpBalance(event) < 0 ? "text-destructive" : ""}`}>{isFinalView && finalTrueUpBalance(event) < 0 ? `−${money(Math.abs(finalTrueUpBalance(event)))}` : money(mode === "after-event" ? net : isFinalView ? finalTrueUpBalance(event) : latest?.advance ?? 0)}</p></div>{primary && <Button disabled={primary.disabled} onClick={() => setConfirmOpen(true)}>{primary.label}<ArrowRight className="ml-2 h-4 w-4" /></Button>}</div></div>{primary?.disabled && <p className="mt-3 text-right text-xs text-destructive">Resolve blocking issues and attach the required transfer evidence before continuing.</p>}</div>
 
       {!isComplete && <div className={`rounded-xl border p-4 ${openIssues.some((issue) => issue.severity === "blocking") ? "border-destructive/30 bg-destructive/5" : "border-success/30 bg-success/5"}`}><div className="flex items-start gap-3">{openIssues.some((issue) => issue.severity === "blocking") ? <AlertTriangle className="mt-0.5 h-5 w-5 text-destructive" /> : <ShieldCheck className="mt-0.5 h-5 w-5 text-success" />}<div><p className="font-semibold">{openIssues.some((issue) => issue.severity === "blocking") ? `Payout blocked by ${openIssues.filter((issue) => issue.severity === "blocking").length} issue(s)` : mode === "after-event" && event.afterStatus === "hold" ? `Funds remain protected until ${event.holdUntil}` : "Financial review can continue"}</p><p className="mt-1 text-sm text-muted-foreground">{openIssues[0]?.detail ?? (mode === "monthly" ? "This is an advance and will be reconciled after the event." : "Review the calculation and release checklist before approval.")}</p></div></div></div>}
 
@@ -311,9 +376,9 @@ function EventDetail({ event, mode, onBack, onUpdate }: { event: PayoutDemoEvent
 
       <Tabs defaultValue="overview"><TabsList className="h-auto flex-wrap"><TabsTrigger value="overview">Financial overview</TabsTrigger><TabsTrigger value="issues">Issues & refunds ({openIssues.length})</TabsTrigger><TabsTrigger value="history">Payout history & audit</TabsTrigger></TabsList>
         <TabsContent value="overview" className="mt-5 space-y-5">
-          <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]"><Card><CardHeader><CardTitle>{mode === "after-event" ? "Final settlement calculation" : "Current-cycle calculation"}</CardTitle><CardDescription>Every amount remains traceable to registrations, refunds, or policy.</CardDescription></CardHeader><CardContent><CalculationRows event={event} mode={mode} /></CardContent></Card><div className="space-y-5"><Card><CardHeader><CardTitle className="text-lg">Release checklist</CardTitle></CardHeader><CardContent><ReadinessChecklist event={event} mode={mode} /></CardContent></Card><Card><CardHeader><CardTitle className="text-lg">Payout account</CardTitle></CardHeader><CardContent><p className="font-semibold">{event.accountName}</p><p className="mt-1 text-sm text-muted-foreground">{event.bank}</p><div className="mt-3 flex items-center gap-2 text-sm text-success"><ShieldCheck className="h-4 w-4" />Verified 18 Sep 2026 by Finance Ops</div></CardContent></Card></div></div>
+          <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]"><Card><CardHeader><CardTitle>{mode === "after-event" ? "Final settlement calculation" : isFinalView ? "Final true-up calculation" : `${monthlyView ?? "Current"} cycle calculation`}</CardTitle><CardDescription>Every amount remains traceable to registrations, refunds, or policy.</CardDescription></CardHeader><CardContent><CalculationRows event={event} mode={mode} monthlyView={monthlyView} /></CardContent></Card><div className="space-y-5"><Card><CardHeader><CardTitle className="text-lg">Release checklist</CardTitle></CardHeader><CardContent><ReadinessChecklist event={event} mode={mode} /></CardContent></Card><Card><CardHeader><CardTitle className="text-lg">Payout account</CardTitle></CardHeader><CardContent><p className="font-semibold">{event.accountName}</p><p className="mt-1 text-sm text-muted-foreground">{event.bank}</p><div className="mt-3 flex items-center gap-2 text-sm text-success"><ShieldCheck className="h-4 w-4" />Verified 18 Sep 2026 by Finance Ops</div></CardContent></Card><Card><CardHeader><CardTitle className="text-lg">Separation of duties</CardTitle><CardDescription>The preparer cannot approve their own payout.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><div className="flex items-center justify-between"><span className="text-muted-foreground">Prepared by</span><span className="font-semibold">Nina · Finance Operator</span></div><div className="flex items-center justify-between"><span className="text-muted-foreground">Approver</span><span className="font-semibold">Mek · Finance Lead</span></div><div className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground"><LockKeyhole className="h-4 w-4" />Approval is recorded as a separate audit step.</div></CardContent></Card></div></div>
 
-          {mode === "monthly" && <div className="grid gap-5 lg:grid-cols-2"><Card><CardHeader><CardTitle>Advance exposure</CardTitle><CardDescription>Projected position after the proposed September transfer.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-end justify-between"><div><p className="text-xs text-muted-foreground">Exposure against approved cap</p><p className="mt-1 text-2xl font-bold">{exposure}%</p></div><p className="text-sm">Cap {money(event.advanceCap)}</p></div><Progress value={exposure} /><div className="grid grid-cols-3 gap-2 text-sm"><div><p className="text-xs text-muted-foreground">Already paid</p><p className="font-semibold">{money(advanced)}</p></div><div><p className="text-xs text-muted-foreground">Proposed</p><p className="font-semibold">{money(proposed)}</p></div><div><p className="text-xs text-muted-foreground">Headroom</p><p className="font-semibold">{money(Math.max(0, event.advanceCap - advanced - proposed))}</p></div></div></CardContent></Card><Card><CardHeader><CardTitle>Event risk snapshot</CardTitle><CardDescription>Signals that influence advance eligibility.</CardDescription></CardHeader><CardContent className="grid grid-cols-2 gap-4"><div><p className="text-xs text-muted-foreground">Refund rate</p><p className="mt-1 text-xl font-bold">{((event.registrations.refunded / event.registrations.total) * 100).toFixed(1)}%</p></div><div><p className="text-xs text-muted-foreground">Days to event</p><p className="mt-1 text-xl font-bold">27</p></div><div><p className="text-xs text-muted-foreground">Reserve policy</p><p className="mt-1 text-xl font-bold">{event.reserveRate}%</p></div><div><p className="text-xs text-muted-foreground">Payment disputes</p><p className="mt-1 text-xl font-bold">{event.registrations.disputed}</p></div></CardContent></Card></div>}
+          {mode === "monthly" && !isFinalView && <div className="grid gap-5 lg:grid-cols-2"><Card><CardHeader><CardTitle>Advance exposure</CardTitle><CardDescription>Projected position after the selected cycle transfer.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-end justify-between"><div><p className="text-xs text-muted-foreground">Exposure against approved cap</p><p className="mt-1 text-2xl font-bold">{exposure}%</p></div><p className="text-sm">Cap {money(event.advanceCap)}</p></div><Progress value={exposure} /><div className="grid grid-cols-3 gap-2 text-sm"><div><p className="text-xs text-muted-foreground">Already paid</p><p className="font-semibold">{money(advanced)}</p></div><div><p className="text-xs text-muted-foreground">Proposed</p><p className="font-semibold">{money(proposed)}</p></div><div><p className="text-xs text-muted-foreground">Headroom</p><p className="font-semibold">{money(Math.max(0, event.advanceCap - advanced - proposed))}</p></div></div></CardContent></Card><Card><CardHeader><CardTitle>Reserve simulator</CardTitle><CardDescription>Compare the cash-flow and risk effect, then apply with a reason.</CardDescription></CardHeader><CardContent className="space-y-4">{latest && <><div className="flex items-end justify-between"><div><p className="text-xs text-muted-foreground">Proposed reserve</p><p className="mt-1 text-2xl font-bold">{reserveRate}%</p></div><div className="text-right"><p className="text-xs text-muted-foreground">Advance after reserve</p><p className="font-bold">{money(monthlyCycleAmounts(latest, reserveRate).advance)}</p></div></div><Slider aria-label="Reserve percentage" min={10} max={30} step={5} value={[reserveRate]} onValueChange={([value]) => setReserveRate(value)} disabled={latest.status === "paid"} /><div className="flex justify-between text-xs text-muted-foreground"><span>10%</span><span>20%</span><span>30%</span></div><Input value={reserveReason} onChange={(event) => setReserveReason(event.target.value)} placeholder="Reason for changing reserve policy" disabled={latest.status === "paid"} /><Button className="w-full" variant="outline" disabled={latest.status === "paid" || reserveRate === event.reserveRate || !reserveReason.trim()} onClick={() => onUpdate((current) => ({ ...current, reserveRate, cycles: current.cycles.map((cycle) => cycle.id === latest.id ? { ...cycle, ...monthlyCycleAmounts(cycle, reserveRate) } : cycle) }))}>Apply proposed reserve</Button>{latest.status === "paid" && <p className="text-xs text-muted-foreground">Paid cycles are locked. Adjustments must be recorded in a future cycle.</p>}</>}</CardContent></Card></div>}
 
           <Card><CardHeader><CardTitle>Registration and reconciliation health</CardTitle><CardDescription>Operational counts and gateway matching for this event.</CardDescription></CardHeader><CardContent><div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(event.registrations).map(([label, value]) => <div key={label} className="rounded-lg bg-muted/40 p-3"><p className="text-xs capitalize text-muted-foreground">{label}</p><p className="mt-1 text-xl font-bold">{value}</p></div>)}</div><div className={`mt-4 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${event.reconciliationDifference ? "border-destructive/30 bg-destructive/5" : "border-success/30 bg-success/5"}`}><div><p className="font-semibold">Payment reconciliation</p><p className="mt-1 text-sm text-muted-foreground">Registration system {money(event.gross)} · Gateway settled {money(event.gross - event.reconciliationDifference)}</p></div><Badge variant="outline" className={event.reconciliationDifference ? "border-destructive/30 text-destructive" : "border-success/30 text-success"}>{event.reconciliationDifference ? `${money(event.reconciliationDifference)} difference` : "Matched"}</Badge></div></CardContent></Card>
         </TabsContent>
@@ -323,19 +388,23 @@ function EventDetail({ event, mode, onBack, onUpdate }: { event: PayoutDemoEvent
         <TabsContent value="history" className="mt-5"><div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]"><Card><CardHeader><CardTitle>{mode === "monthly" ? "Advance history" : "Settlement history"}</CardTitle></CardHeader><CardContent>{mode === "monthly" ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead className="border-b text-xs text-muted-foreground"><tr><th className="py-3 text-left">Cycle</th><th className="py-3 text-right">Cleared</th><th className="py-3 text-right">Reserve</th><th className="py-3 text-right">Advance</th><th className="py-3 text-left">Reference</th></tr></thead><tbody>{event.cycles.map((cycle) => <tr key={cycle.id} className="border-b last:border-0"><td className="py-3 font-medium">{cycle.label}</td><td className="py-3 text-right">{money(cycle.clearedSales)}</td><td className="py-3 text-right">{money(cycle.reserve)}</td><td className="py-3 text-right font-semibold">{money(cycle.advance)}</td><td className="py-3 text-muted-foreground">{cycle.reference ?? cycle.status}</td></tr>)}</tbody></table></div> : <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">{event.afterStatus === "paid" ? `Paid under reference ${event.payoutReference}` : "The final payout record will appear here after transfer."}</div>}</CardContent></Card><Card><CardHeader><CardTitle className="flex items-center gap-2"><History className="h-5 w-5" />Activity log</CardTitle></CardHeader><CardContent className="space-y-4 text-sm"><div className="border-l-2 border-primary pl-3"><p className="font-medium">Finance record opened</p><p className="text-xs text-muted-foreground">21 Sep 2026, 09:42 · Nina</p></div><div className="border-l-2 border-border pl-3"><p className="font-medium">Bank account verified</p><p className="text-xs text-muted-foreground">18 Sep 2026, 14:20 · Bank</p></div><div className="border-l-2 border-border pl-3"><p className="font-medium">Calculation snapshot generated</p><p className="text-xs text-muted-foreground">System · Based on current demo data</p></div></CardContent></Card></div></TabsContent>
       </Tabs>
 
-      {(status === "ready" || status === "review") && <Card className="border-primary/30"><CardHeader><CardTitle>Transfer evidence</CardTitle><CardDescription>Reference is required before the demo can record a transfer.</CardDescription></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div><p className="mb-2 text-sm font-medium">Bank transfer reference</p><Input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. SCB-210926-1842" /></div><Button variant="outline"><FileCheck2 className="mr-2 h-4 w-4" />Attach proof (mock)</Button></div></CardContent></Card>}
+      {status === "ready" && <Card className="border-primary/30"><CardHeader><CardTitle>Transfer evidence</CardTitle><CardDescription>A reference and proof filename are required before the demo can record a transfer.</CardDescription></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div><p className="mb-2 text-sm font-medium">Bank transfer reference</p><Input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. SCB-210926-1842" /></div><input ref={fileInputRef} type="file" className="hidden" accept="image/*,.pdf" onChange={(event) => setProofName(event.target.files?.[0]?.name ?? "")} /><Button variant="outline" onClick={() => fileInputRef.current?.click()}><FileCheck2 className="mr-2 h-4 w-4" />{proofName || "Attach transfer proof"}</Button></div>{proofName && <p className="mt-3 text-xs text-success">Attached locally: {proofName}</p>}</CardContent></Card>}
 
-      {isComplete && <OrganizerStatement event={event} mode={mode} />}
+      {isComplete && <OrganizerStatement event={event} mode={mode} monthlyView={monthlyView} />}
 
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}><DialogContent><DialogHeader><DialogTitle>{primary?.label}?</DialogTitle><DialogDescription>{mode === "after-event" ? `You are progressing a final settlement of ${money(net)} for ${event.organizer}.` : `You are progressing the ${latest?.label ?? "final"} payout workflow for ${event.organizer}.`} This changes demo data in this browser only.</DialogDescription></DialogHeader><div className="rounded-lg bg-muted/50 p-4 text-sm"><div className="flex justify-between"><span>Destination</span><span className="font-semibold">{event.bank}</span></div><div className="mt-2 flex justify-between"><span>Reference</span><span className="font-semibold">{reference}</span></div></div><DialogFooter><Button variant="outline" onClick={() => setConfirmOpen(false)}>Cancel</Button><Button onClick={commitPrimary}>{primary?.label}</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}><DialogContent><DialogHeader><DialogTitle>{primary?.label}?</DialogTitle><DialogDescription>{mode === "after-event" ? `You are progressing a final settlement of ${money(net)} for ${event.organizer}.` : `You are progressing the ${monthlyView ?? latest?.label ?? "final"} payout workflow for ${event.organizer}.`} This changes demo data in this browser only.</DialogDescription></DialogHeader><div className="space-y-2 rounded-lg bg-muted/50 p-4 text-sm"><div className="flex justify-between"><span>Prepared by</span><span className="font-semibold">Nina · Finance Operator</span></div><div className="flex justify-between"><span>Approver</span><span className="font-semibold">Mek · Finance Lead</span></div><div className="flex justify-between"><span>Destination</span><span className="font-semibold">{event.bank}</span></div><div className="flex justify-between"><span>Reference</span><span className="font-semibold">{reference}</span></div>{proofName && <div className="flex justify-between"><span>Proof</span><span className="font-semibold">{proofName}</span></div>}</div><DialogFooter><Button variant="outline" onClick={() => setConfirmOpen(false)}>Cancel</Button><Button onClick={commitPrimary}>{primary?.label}</Button></DialogFooter></DialogContent></Dialog>
     </div>
   );
 }
 
-export default function PayoutWorkflowPreview({ mode }: { mode: PayoutWorkflowMode }) {
+export default function PayoutWorkflowPreview({ mode, initialEventId, initialCycle = "Sep 2026", onEventChange }: { mode: PayoutWorkflowMode; initialEventId?: string; initialCycle?: MonthlyView; onEventChange?: (eventId: string | null, cycle?: MonthlyView) => void }) {
   const [events, setEvents] = useState<PayoutDemoEvent[]>(loadDemoEvents);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialEventId ?? null);
+  const [selectedCycle, setSelectedCycle] = useState<MonthlyView>(initialCycle);
   const selected = events.find((event) => event.id === selectedId);
+
+  useEffect(() => setSelectedId(initialEventId ?? null), [initialEventId]);
+  useEffect(() => setSelectedCycle(initialCycle), [initialCycle]);
 
   const persist = (next: PayoutDemoEvent[]) => {
     setEvents(next);
@@ -348,13 +417,24 @@ export default function PayoutWorkflowPreview({ mode }: { mode: PayoutWorkflowMo
   const reset = () => {
     persist(cloneSeed());
     setSelectedId(null);
+    onEventChange?.(null);
+  };
+
+  const openEvent = (eventId: string, cycle?: MonthlyView) => {
+    setSelectedId(eventId);
+    if (cycle) setSelectedCycle(cycle);
+    onEventChange?.(eventId, cycle);
+  };
+  const closeEvent = () => {
+    setSelectedId(null);
+    onEventChange?.(null);
   };
 
   return (
     <div className="space-y-6 overflow-x-hidden text-foreground">
       <FinanceNotice />
       <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={reset}><RefreshCcw className="mr-2 h-4 w-4" />Reset demo data</Button></div>
-      {selected ? <EventDetail event={selected} mode={mode} onBack={() => setSelectedId(null)} onUpdate={updateSelected} /> : mode === "after-event" ? <AfterEventDashboard events={events} onOpen={setSelectedId} /> : <MonthlyDashboard events={events} onOpen={setSelectedId} />}
+      {selected ? <EventDetail event={selected} mode={mode} monthlyView={mode === "monthly" ? selectedCycle : undefined} onBack={closeEvent} onUpdate={updateSelected} /> : mode === "after-event" ? <AfterEventDashboard events={events} onOpen={(id) => openEvent(id)} /> : <MonthlyDashboard events={events} onOpen={openEvent} />}
     </div>
   );
 }

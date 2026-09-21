@@ -25,6 +25,7 @@ import Logo from "@/components/Logo";
 import AdminOverview from "@/views/admin/AdminOverview";
 import AdminEventApprovals from "@/views/admin/AdminEventApprovals";
 import AdminFinancials, { type AdminPayoutWorkflow } from "@/views/admin/AdminFinancials";
+import type { MonthlyView } from "@/views/admin/PayoutWorkflowPreview";
 import AdminUserManagement from "@/views/admin/AdminUserManagement";
 import AdminSettings from "@/views/admin/AdminSettings";
 import { useEventsStore } from "@/contexts/EventsContext";
@@ -37,6 +38,12 @@ const isAdminPage = (page: string | null | undefined): page is AdminPage =>
 
 const isPayoutWorkflow = (workflow: string | null): workflow is AdminPayoutWorkflow =>
   workflow === "after-event" || workflow === "monthly" || workflow === "current";
+
+const payoutCycleFromQuery = (cycle: string | null): MonthlyView =>
+  cycle === "jul-2026" ? "Jul 2026" : cycle === "aug-2026" ? "Aug 2026" : cycle === "final" ? "Final settlement" : "Sep 2026";
+
+const payoutCycleToQuery = (cycle: MonthlyView) =>
+  cycle === "Jul 2026" ? "jul-2026" : cycle === "Aug 2026" ? "aug-2026" : cycle === "Final settlement" ? "final" : "sep-2026";
 
 const sidebarItems: { id: AdminPage; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
@@ -74,6 +81,8 @@ const AdminDashboard = () => {
       : "overview";
   const queryWorkflow = searchParams.get("workflow");
   const payoutWorkflow: AdminPayoutWorkflow = isPayoutWorkflow(queryWorkflow) ? queryWorkflow : "select";
+  const payoutEventId = searchParams.get("event") ?? undefined;
+  const payoutCycle = payoutCycleFromQuery(searchParams.get("cycle"));
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const selectPage = (page: AdminPage) => {
@@ -88,6 +97,17 @@ const AdminDashboard = () => {
     next.set("page", "financials");
     if (workflow === "select") next.delete("workflow");
     else next.set("workflow", workflow);
+    next.delete("event");
+    next.delete("cycle");
+    setSearchParams(next, { replace: true });
+  };
+
+  const selectPayoutEvent = (eventId: string | null, cycle?: MonthlyView) => {
+    const next = new URLSearchParams(searchParams);
+    if (eventId) next.set("event", eventId);
+    else next.delete("event");
+    if (eventId && cycle) next.set("cycle", payoutCycleToQuery(cycle));
+    else next.delete("cycle");
     setSearchParams(next, { replace: true });
   };
 
@@ -111,6 +131,9 @@ const AdminDashboard = () => {
             onMarkPaid={store.markPayoutPaid}
             initialWorkflow={payoutWorkflow}
             onWorkflowChange={selectPayoutWorkflow}
+            initialPayoutEventId={payoutEventId}
+            initialPayoutCycle={payoutCycle}
+            onPayoutEventChange={selectPayoutEvent}
           />
         );
       case "users":

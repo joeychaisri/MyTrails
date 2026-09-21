@@ -27,7 +27,7 @@ import { AdminOrganizer, PlatformSettings } from "@/data/adminMockData";
 import { eventFinance } from "@/contexts/EventsContext";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
-import PayoutWorkflowPreview, { type PayoutWorkflowMode } from "@/views/admin/PayoutWorkflowPreview";
+import PayoutWorkflowPreview, { type MonthlyView, type PayoutWorkflowMode } from "@/views/admin/PayoutWorkflowPreview";
 
 interface AdminFinancialsProps {
   events: Event[];
@@ -38,6 +38,9 @@ interface AdminFinancialsProps {
   initialConfirmEventId?: string;
   initialWorkflow?: AdminPayoutWorkflow;
   onWorkflowChange?: (workflow: AdminPayoutWorkflow) => void;
+  initialPayoutEventId?: string;
+  initialPayoutCycle?: MonthlyView;
+  onPayoutEventChange?: (eventId: string | null, cycle?: MonthlyView) => void;
 }
 
 export type AdminFinanceTab = "queue" | "paid" | "refunds";
@@ -312,8 +315,12 @@ const AdminFinancials = ({
   initialConfirmEventId,
   initialWorkflow = "select",
   onWorkflowChange,
+  initialPayoutEventId,
+  initialPayoutCycle,
+  onPayoutEventChange,
 }: AdminFinancialsProps) => {
   const [workflow, setWorkflow] = useState<AdminPayoutWorkflow>(initialWorkflow);
+  const [liveConfirmOpen, setLiveConfirmOpen] = useState(false);
 
   useEffect(() => setWorkflow(initialWorkflow), [initialWorkflow]);
 
@@ -321,6 +328,24 @@ const AdminFinancials = ({
     setWorkflow(nextWorkflow);
     onWorkflowChange?.(nextWorkflow);
   };
+
+  const requestWorkflow = (nextWorkflow: AdminPayoutWorkflow) => {
+    if (nextWorkflow === "current" && workflow !== "current") {
+      setLiveConfirmOpen(true);
+      return;
+    }
+    selectWorkflow(nextWorkflow);
+  };
+
+  const liveConfirmation = (
+    <Dialog open={liveConfirmOpen} onOpenChange={setLiveConfirmOpen}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Open live Financials?</DialogTitle><DialogDescription>You are leaving the interactive proposal and entering the data-backed financial workspace. Actions there can record a real payout.</DialogDescription></DialogHeader>
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold text-destructive">Live data and live actions</p><p className="mt-1 text-muted-foreground">Use the A/B previews for the PO walkthrough. Continue only when you intend to work with current operational records.</p></div>
+        <DialogFooter><Button variant="outline" onClick={() => setLiveConfirmOpen(false)}>Stay in demo</Button><Button variant="destructive" onClick={() => { setLiveConfirmOpen(false); selectWorkflow("current"); }}>Open live Financials</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 
   if (workflow === "select") {
     return (
@@ -344,7 +369,7 @@ const AdminFinancials = ({
                 <CardContent className="space-y-6 p-6">
                   <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Operating timeline</p><div className="mt-3 flex items-center gap-1 overflow-x-auto pb-1">{choice.timeline.map((item, index) => <div key={item} className="flex shrink-0 items-center gap-1"><span className="rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-medium">{item}</span>{index < choice.timeline.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />}</div>)}</div></div>
                   <div className="space-y-3">{choice.benefits.map((benefit) => <div key={benefit} className="flex items-center gap-2 text-sm"><ShieldCheck className="h-4 w-4 shrink-0 text-success" />{benefit}</div>)}</div>
-                  <Button className="w-full" size="lg" onClick={() => selectWorkflow(choice.id)}>Explore {choice.title}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+                  <Button className="w-full" size="lg" onClick={() => requestWorkflow(choice.id)}>Explore {choice.title}<ArrowRight className="ml-2 h-4 w-4" /></Button>
                 </CardContent>
               </Card>
             );
@@ -353,7 +378,8 @@ const AdminFinancials = ({
 
         <Card><CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs text-muted-foreground">Primary work unit</p><p className="mt-1 font-semibold">Event vs monthly cycle</p></div><div><p className="text-xs text-muted-foreground">Transfer frequency</p><p className="mt-1 font-semibold">Once vs recurring</p></div><div><p className="text-xs text-muted-foreground">Refund risk</p><p className="mt-1 font-semibold">Low vs reserve-managed</p></div><div><p className="text-xs text-muted-foreground">Final reconciliation</p><p className="mt-1 font-semibold">Direct vs true-up</p></div></CardContent></Card>
 
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-5 text-center sm:flex-row sm:text-left"><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4" />Demo data is saved in this browser only. No Supabase records are changed.</div><Button variant="ghost" size="sm" onClick={() => selectWorkflow("current")}><Database className="mr-2 h-4 w-4" />Open current Financials</Button></div>
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-5 text-center sm:flex-row sm:text-left"><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4" />Demo data is saved in this browser only. No Supabase records are changed.</div><Button variant="ghost" size="sm" onClick={() => requestWorkflow("current")}><Database className="mr-2 h-4 w-4" />Open current Financials</Button></div>
+        {liveConfirmation}
       </div>
     );
   }
@@ -373,7 +399,7 @@ const AdminFinancials = ({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => selectWorkflow(choice.id)}
+                onClick={() => requestWorkflow(choice.id)}
                 className={`rounded-lg border px-3 py-2 text-left transition-colors ${selected ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted/40"}`}
               >
                 <div className="flex items-start gap-3">
@@ -386,7 +412,7 @@ const AdminFinancials = ({
               </button>
             );
           })}
-          <Button variant={workflow === "current" ? "default" : "ghost"} size="sm" onClick={() => selectWorkflow("current")}><Database className="mr-2 h-4 w-4" />Current UI</Button>
+          <Button variant={workflow === "current" ? "destructive" : "ghost"} size="sm" onClick={() => requestWorkflow("current")}><Database className="mr-2 h-4 w-4" />{workflow === "current" ? "Live UI" : "Current UI"}</Button>
           <Button variant="ghost" size="sm" onClick={() => selectWorkflow("select")}>Compare models</Button>
           </div>
         </div>
@@ -402,8 +428,9 @@ const AdminFinancials = ({
           initialConfirmEventId={initialConfirmEventId}
         />
       ) : (
-        <PayoutWorkflowPreview mode={workflow} />
+        <PayoutWorkflowPreview key={workflow} mode={workflow} initialEventId={initialPayoutEventId} initialCycle={initialPayoutCycle} onEventChange={onPayoutEventChange} />
       )}
+      {liveConfirmation}
     </div>
   );
 };

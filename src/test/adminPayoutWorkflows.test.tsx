@@ -18,6 +18,12 @@ const runConfirmedAction = (name: RegExp) => {
   fireEvent.click(matching[matching.length - 1]);
 };
 
+const attachTransferProof = () => {
+  const input = document.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error("Transfer proof input not found");
+  fireEvent.change(input, { target: { files: [new File(["proof"], "transfer-proof.pdf", { type: "application/pdf" })] } });
+};
+
 beforeAll(() => {
   globalThis.ResizeObserver = class {
     observe() {}
@@ -26,7 +32,7 @@ beforeAll(() => {
   } as never;
 });
 
-describe("interactive payout workflows in Admin Financials", () => {
+describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }, () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
     cleanup();
@@ -37,9 +43,11 @@ describe("interactive payout workflows in Admin Financials", () => {
     renderFinancials("after-event");
 
     fireEvent.click(screen.getByRole("button", { name: /In refund hold/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Samoeng Loop Trail Festival/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Samoeng Loop Trail Festival/i })[0]);
     runConfirmedAction(/simulate hold complete/i);
+    runConfirmedAction(/submit for approval/i);
     runConfirmedAction(/approve final payout/i);
+    attachTransferProof();
     runConfirmedAction(/record transfer/i);
 
     expect(screen.getByText("Final payout receipt")).toBeInTheDocument();
@@ -50,13 +58,15 @@ describe("interactive payout workflows in Admin Financials", () => {
   it("walks Option B from a blocked batch through a monthly statement", () => {
     renderFinancials("monthly");
 
-    fireEvent.click(screen.getByRole("button", { name: /Doi Inthanon Mountain Race/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Doi Inthanon Mountain Race/i })[0]);
     runConfirmedAction(/resolve demo blockers/i);
+    runConfirmedAction(/submit for approval/i);
     runConfirmedAction(/approve monthly advance/i);
+    attachTransferProof();
     runConfirmedAction(/record monthly transfer/i);
 
     expect(screen.getByText("Monthly advance statement")).toBeInTheDocument();
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v2")).toContain("KBNK");
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v3")).toContain("KBNK");
     expect(onMarkPaid).not.toHaveBeenCalled();
   });
 
@@ -66,5 +76,73 @@ describe("interactive payout workflows in Admin Financials", () => {
     fireEvent.click(screen.getByRole("button", { name: /Explore Option B/i }));
     expect(screen.getByRole("heading", { name: /Monthly payout command center/i })).toBeInTheDocument();
     expect(screen.getByText(/no production money or data is changed/i)).toBeInTheDocument();
+  });
+
+  it("calculates final true-up without adding reserve twice", () => {
+    renderFinancials("monthly");
+    fireEvent.click(screen.getByRole("tab", { name: /Final settlement/i }));
+    expect(screen.getAllByText(/Recover ฿75,300/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: /Samoeng Loop Trail Festival/i })[0]);
+    expect(screen.getAllByText("฿248,958").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Reserve is already reflected/i)).toBeInTheDocument();
+  });
+
+  it("switches monthly cycles and keeps paid periods locked for audit", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Jul 2026/i }));
+
+    expect(screen.getByText("Jul 2026 payout records")).toBeInTheDocument();
+    expect(screen.getByText(/Jul 2026 cycle is locked/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Advance paid").length).toBeGreaterThan(0);
+  });
+
+  it("walks a negative final balance through the full recovery lifecycle", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Final settlement/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Krabi Coast Ultra/i })[0]);
+    runConfirmedAction(/create recovery case/i);
+    runConfirmedAction(/record partial repayment/i);
+    runConfirmedAction(/mark fully recovered/i);
+
+    expect(screen.getByText("Recovery settlement statement")).toBeInTheDocument();
+    expect(screen.getAllByText("Recovered").length).toBeGreaterThan(0);
+  });
+
+  it("requires a separate approval step for a positive final true-up", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Final settlement/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Samoeng Loop Trail Festival/i })[0]);
+    runConfirmedAction(/submit final true-up for approval/i);
+    expect(screen.getByText("True-up awaiting approval")).toBeInTheDocument();
+    runConfirmedAction(/approve final true-up/i);
+
+    expect(screen.getByText("Final settlement statement")).toBeInTheDocument();
+  });
+
+  it("warns before leaving the mock journey for the live financial workspace", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("button", { name: /Current UI/i }));
+    expect(screen.getByRole("heading", { name: /Open live Financials/i })).toBeInTheDocument();
+    expect(screen.getByText(/can record a real payout/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Stay in demo/i }));
+
+    expect(screen.getByRole("heading", { name: /Monthly payout command center/i })).toBeInTheDocument();
+  });
+
+  it("applies a reserve scenario with a required audit reason", () => {
+    renderFinancials("monthly");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Ready for review$/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Chiang Dao Skyline Ultra/i })[0]);
+    const slider = screen.getByRole("slider", { name: /Reserve percentage/i });
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    fireEvent.change(screen.getByPlaceholderText(/Reason for changing reserve policy/i), { target: { value: "Higher late-refund exposure" } });
+    fireEvent.click(screen.getByRole("button", { name: /Apply proposed reserve/i }));
+
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v3")).toContain('"reserveRate":25');
   });
 });

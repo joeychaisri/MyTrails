@@ -1,5 +1,5 @@
-export type AfterEventStatus = "upcoming" | "hold" | "blocked" | "review" | "ready" | "paid" | "failed";
-export type MonthlyPayoutStatus = "open" | "blocked" | "review" | "ready" | "paid" | "true-up" | "settled" | "recovery";
+export type AfterEventStatus = "upcoming" | "hold" | "blocked" | "review" | "approval" | "ready" | "paid" | "failed";
+export type MonthlyPayoutStatus = "open" | "blocked" | "review" | "approval" | "ready" | "paid" | "true-up" | "true-up-approval" | "settled" | "recovery" | "recovery-open" | "recovery-partial" | "recovered";
 
 export interface PayoutIssue {
   id: string;
@@ -20,7 +20,7 @@ export interface MonthlyCycle {
   fees: number;
   reserve: number;
   advance: number;
-  status: "open" | "blocked" | "review" | "ready" | "paid";
+  status: "open" | "blocked" | "review" | "approval" | "ready" | "paid";
   reference?: string;
 }
 
@@ -30,6 +30,7 @@ export interface PayoutDemoEvent {
   organizer: string;
   eventDate: string;
   dueDate: string;
+  dueDateISO?: string;
   holdUntil: string;
   eventState: "upcoming" | "active" | "ended" | "cancelled";
   registrations: { total: number; paid: number; pending: number; cancelled: number; refunded: number; disputed: number };
@@ -61,6 +62,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Mountain Runners TH",
     eventDate: "20 Sep 2026",
     dueDate: "4 Oct 2026",
+    dueDateISO: "2026-10-04",
     holdUntil: "4 Oct 2026",
     eventState: "ended",
     registrations: { total: 842, paid: 811, pending: 3, cancelled: 12, refunded: 15, disputed: 1 },
@@ -94,6 +96,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Mountain Runners TH",
     eventDate: "18 Oct 2026",
     dueDate: "5 Oct 2026",
+    dueDateISO: "2026-10-05",
     holdUntil: "1 Nov 2026",
     eventState: "active",
     registrations: { total: 615, paid: 589, pending: 14, cancelled: 7, refunded: 5, disputed: 0 },
@@ -124,6 +127,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Northern Peaks Club",
     eventDate: "12 Sep 2026",
     dueDate: "26 Sep 2026",
+    dueDateISO: "2026-09-26",
     holdUntil: "26 Sep 2026",
     eventState: "ended",
     registrations: { total: 1032, paid: 984, pending: 0, cancelled: 22, refunded: 21, disputed: 5 },
@@ -158,6 +162,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Wild Path Events",
     eventDate: "5 Sep 2026",
     dueDate: "20 Sep 2026",
+    dueDateISO: "2026-09-20",
     holdUntil: "19 Sep 2026",
     eventState: "ended",
     registrations: { total: 456, paid: 438, pending: 0, cancelled: 8, refunded: 10, disputed: 0 },
@@ -187,6 +192,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Mae Hong Son Outdoor",
     eventDate: "22 Nov 2026",
     dueDate: "6 Dec 2026",
+    dueDateISO: "2026-12-06",
     holdUntil: "6 Dec 2026",
     eventState: "upcoming",
     registrations: { total: 284, paid: 251, pending: 22, cancelled: 7, refunded: 4, disputed: 0 },
@@ -214,6 +220,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Andaman Endurance",
     eventDate: "24 Aug 2026",
     dueDate: "7 Sep 2026",
+    dueDateISO: "2026-09-07",
     holdUntil: "7 Sep 2026",
     eventState: "ended",
     registrations: { total: 392, paid: 380, pending: 0, cancelled: 5, refunded: 7, disputed: 0 },
@@ -245,6 +252,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Northwest Trail Collective",
     eventDate: "30 Aug 2026",
     dueDate: "13 Sep 2026",
+    dueDateISO: "2026-09-13",
     holdUntil: "13 Sep 2026",
     eventState: "ended",
     registrations: { total: 338, paid: 324, pending: 0, cancelled: 6, refunded: 8, disputed: 0 },
@@ -273,6 +281,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     organizer: "Andaman Endurance",
     eventDate: "15 Nov 2026",
     dueDate: "Recovery due 30 Sep",
+    dueDateISO: "2026-09-30",
     holdUntil: "—",
     eventState: "cancelled",
     registrations: { total: 517, paid: 488, pending: 0, cancelled: 29, refunded: 214, disputed: 2 },
@@ -292,7 +301,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     reserveRate: 25,
     advanceCap: 380000,
     issues: [
-      { id: "kc-cancel", title: "Cancelled event requires recovery", detail: "Advances exceed the revised organizer entitlement after mass refunds.", severity: "blocking", amount: 42300, owner: "Mek · Finance Lead", due: "30 Sep", resolved: false },
+      { id: "kc-cancel", title: "Cancelled event requires recovery", detail: "Advances exceed the revised organizer entitlement after mass refunds.", severity: "blocking", amount: 75300, owner: "Mek · Finance Lead", due: "30 Sep", resolved: false },
     ],
     cycles: [
       { id: "kc-jul", label: "Jul 2026", clearedSales: 270000, refunds: 6000, fees: 21000, reserve: 60750, advance: 182250, status: "paid", reference: "SCB-310726-3077" },
@@ -304,8 +313,28 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
 export const finalNetPayout = (event: PayoutDemoEvent) =>
   event.gross - event.refunded - event.pendingRefund - event.processingFees - event.platformFee - event.serviceFee + event.adjustment;
 
+export const afterEventDeductions = (event: PayoutDemoEvent) =>
+  event.refunded + event.pendingRefund + event.processingFees + event.platformFee + event.serviceFee - event.adjustment;
+
 export const totalAdvanced = (event: PayoutDemoEvent) =>
   event.cycles.filter((cycle) => cycle.status === "paid").reduce((sum, cycle) => sum + cycle.advance, 0);
 
 export const totalReserve = (event: PayoutDemoEvent) =>
   event.cycles.reduce((sum, cycle) => sum + cycle.reserve, 0);
+
+export const finalTrueUpBalance = (event: PayoutDemoEvent) =>
+  finalNetPayout(event) - totalAdvanced(event);
+
+export const monthlyCycleAmounts = (cycle: MonthlyCycle, reserveRate: number) => {
+  const available = cycle.clearedSales - cycle.refunds - cycle.fees;
+  const reserve = Math.round(available * (reserveRate / 100));
+  return { reserve, advance: available - reserve };
+};
+
+const DEMO_TODAY = new Date("2026-09-21T00:00:00Z");
+
+export const overdueDays = (event: PayoutDemoEvent) => {
+  if (!event.dueDateISO || event.afterStatus === "paid" || event.afterStatus === "upcoming" || event.afterStatus === "hold") return 0;
+  const due = new Date(`${event.dueDateISO}T00:00:00Z`);
+  return Math.max(0, Math.floor((DEMO_TODAY.getTime() - due.getTime()) / 86_400_000));
+};

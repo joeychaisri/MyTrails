@@ -72,6 +72,16 @@ describe("Admin handoff journeys", () => {
     expect(screen.getByRole("heading", { name: "Event Approvals" })).toBeInTheDocument();
   });
 
+  it("deep-links to a specific monthly payout record", () => {
+    render(
+      <MemoryRouter initialEntries={["/organizer/admin?page=financials&workflow=monthly&event=doi-inthanon&cycle=sep-2026"]}>
+        <EventsProvider><AdminDashboard /></EventsProvider>
+      </MemoryRouter>
+    );
+    expect(screen.getByRole("heading", { name: /Doi Inthanon Mountain Race/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/Sep 2026/).length).toBeGreaterThan(0);
+  });
+
   it("pins and confirms the force-unpublish state", () => {
     const onForceUnpublish = vi.fn();
     render(
