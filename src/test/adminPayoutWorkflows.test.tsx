@@ -45,14 +45,17 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
 
     fireEvent.click(screen.getByRole("button", { name: /In hold/i }));
     fireEvent.click(screen.getAllByRole("button", { name: /Samoeng Loop Trail Festival/i })[0]);
-    runConfirmedAction(/simulate hold complete/i);
+    fireEvent.click(screen.getByRole("button", { name: /simulate hold complete/i }));
     runConfirmedAction(/submit for approval/i);
+    fireEvent.click(screen.getByRole("button", { name: /Finance Approver/i }));
     runConfirmedAction(/approve final payout/i);
+    fireEvent.click(screen.getByRole("button", { name: /Finance Operator/i }));
     attachTransferProof();
     runConfirmedAction(/record transfer/i);
 
     expect(screen.getByText("Final payout receipt")).toBeInTheDocument();
     expect(screen.getByText("Organizer view")).toBeInTheDocument();
+    expect(screen.getByText("Notification delivered")).toBeInTheDocument();
     expect(onMarkPaid).not.toHaveBeenCalled();
   });
 
@@ -67,7 +70,7 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     runConfirmedAction(/record monthly transfer/i);
 
     expect(screen.getByText("Monthly advance statement")).toBeInTheDocument();
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v4")).toContain("KBNK");
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v5")).toContain("KBNK");
     expect(onMarkPaid).not.toHaveBeenCalled();
   });
 
@@ -83,8 +86,10 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     renderFinancials("after-event");
 
     expect(screen.getByRole("heading", { name: "Final settlements" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Samoeng Loop Trail Festival/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /All events/i }));
     const records = screen.getByRole("list", { name: /Event settlement records/i });
-    expect(within(records).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(records).getAllByRole("listitem")).toHaveLength(11);
 
     const blockedRecord = screen.getByRole("heading", { name: /Doi Inthanon Mountain Race/i }).closest("article");
     expect(blockedRecord).not.toBeNull();
@@ -100,6 +105,7 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
   it("keeps Option A dates and exceptions specific to pay-after-event", () => {
     renderFinancials("after-event");
 
+    fireEvent.click(screen.getByRole("button", { name: /All events/i }));
     fireEvent.click(screen.getAllByRole("button", { name: /Chiang Dao Skyline Ultra/i })[0]);
     expect(screen.getByText(/Due 3 Nov 2026/i)).toBeInTheDocument();
     expect(screen.queryByText(/Due 5 Oct 2026/i)).not.toBeInTheDocument();
@@ -110,6 +116,64 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     expect(screen.getByText(/Confirm attendee refunds, disputes, and the remaining organizer balance/i)).toBeInTheDocument();
     expect(screen.queryByText(/advance recovery/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/monthly advances/i)).not.toBeInTheDocument();
+  });
+
+  it("hands a locked settlement to an independent approver and supports send-back", () => {
+    renderFinancials("after-event");
+
+    fireEvent.click(screen.getByRole("button", { name: /Finance Approver/i }));
+    expect(screen.getByRole("heading", { name: /Payout approval inbox/i })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /Doi Tung Sky Race/i })[0]);
+    expect(screen.getAllByText(/SET-DT-2026-01/i).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Send back$/i }));
+    fireEvent.change(screen.getByPlaceholderText(/missing evidence or required correction/i), { target: { value: "Attach the gateway settlement export." } });
+    fireEvent.click(screen.getByRole("button", { name: /Send back to operator/i }));
+
+    expect(screen.getAllByText("Sent back").length).toBeGreaterThan(0);
+    expect(screen.getByText("Attach the gateway settlement export.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve final payout/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Finance Operator/i }));
+    runConfirmedAction(/Revise settlement/i);
+    runConfirmedAction(/Submit for approval/i);
+    expect(screen.getAllByText("Awaiting approval").length).toBeGreaterThan(0);
+  });
+
+  it("invalidates approval when payout account data changes", () => {
+    renderFinancials("after-event");
+
+    fireEvent.click(screen.getByRole("button", { name: /Ready \(/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Khao Yai Night Trail/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Simulate account change/i }));
+
+    expect(screen.getAllByText("Blocked").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Verify the new beneficiary account/i)).toBeInTheDocument();
+    expect(screen.getByText(/approval must be invalidated/i)).toBeInTheDocument();
+  });
+
+  it("repairs and retries a failed bank transfer before issuing the receipt", () => {
+    renderFinancials("after-event");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Pai Canyon Challenge/i })[0]);
+    expect(screen.getAllByText("Transfer failed").length).toBeGreaterThan(0);
+    runConfirmedAction(/Confirm account & retry/i);
+    attachTransferProof();
+    runConfirmedAction(/Record transfer/i);
+
+    expect(screen.getByText("Final payout receipt")).toBeInTheDocument();
+    expect(screen.getByText("Notification delivered")).toBeInTheDocument();
+  });
+
+  it("drills into the source records behind each settlement amount", () => {
+    renderFinancials("after-event");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Huai Nam Dang Trail Challenge/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Gross registration sales/i }));
+
+    expect(screen.getByRole("heading", { name: /Gross registration sales/i })).toBeInTheDocument();
+    expect(screen.getByText("Registration and payment ledger")).toBeInTheDocument();
+    expect(screen.getByText("Gateway settlement export")).toBeInTheDocument();
   });
 
   it("keeps monthly advance recovery out of Option A and preserves it independently", () => {
@@ -192,6 +256,6 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
     fireEvent.change(screen.getByPlaceholderText(/Reason for changing reserve policy/i), { target: { value: "Higher late-refund exposure" } });
     fireEvent.click(screen.getByRole("button", { name: /Apply proposed reserve/i }));
 
-    expect(localStorage.getItem("mytrails-payout-workflow-demo-v4")).toContain('"reserveRate":25');
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v5")).toContain('"reserveRate":25');
   });
 });

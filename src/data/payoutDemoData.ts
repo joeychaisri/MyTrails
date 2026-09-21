@@ -1,5 +1,25 @@
-export type AfterEventStatus = "upcoming" | "hold" | "blocked" | "review" | "approval" | "ready" | "paid" | "failed";
+export type AfterEventStatus = "upcoming" | "hold" | "blocked" | "review" | "approval" | "returned" | "ready" | "paid" | "failed";
 export type MonthlyPayoutStatus = "open" | "blocked" | "review" | "approval" | "ready" | "paid" | "true-up" | "true-up-approval" | "settled" | "recovery" | "recovery-open" | "recovery-partial" | "recovered";
+export type PayoutDemoActor = "operator" | "approver";
+
+export interface PayoutActivity {
+  id: string;
+  title: string;
+  detail: string;
+  actor: string;
+  at: string;
+  tone?: "default" | "success" | "warning" | "destructive";
+}
+
+export interface AfterEventSnapshot {
+  id: string;
+  amount: number;
+  gross: number;
+  deductions: number;
+  bank: string;
+  submittedAt: string;
+  submittedBy: string;
+}
 
 export interface PayoutIssue {
   id: string;
@@ -10,6 +30,10 @@ export interface PayoutIssue {
   owner: string;
   due: string;
   resolved: boolean;
+  resolutionNote?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  evidenceName?: string;
 }
 
 export interface MonthlyCycle {
@@ -54,6 +78,13 @@ export interface PayoutDemoEvent {
   cycles: MonthlyCycle[];
   payoutReference?: string;
   failedReason?: string;
+  afterSnapshot?: AfterEventSnapshot;
+  afterReturnReason?: string;
+  afterApprovedAt?: string;
+  afterTransferProof?: string;
+  afterTransferDate?: string;
+  organizerNotifiedAt?: string;
+  afterActivity?: PayoutActivity[];
 }
 
 export const payoutDemoEvents: PayoutDemoEvent[] = [
@@ -195,6 +226,12 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     cycles: [
       { id: "ky-aug", label: "Aug 2026", clearedSales: 390000, refunds: 8000, fees: 31000, reserve: 52650, advance: 298350, status: "paid", reference: "BBL-310826-3381" },
     ],
+    afterSnapshot: { id: "SET-KY-2026-01", amount: 424260, gross: 474000, deductions: 49740, bank: "BBL ···315-0", submittedAt: "20 Sep 2026, 10:16", submittedBy: "Nina · Finance Operator" },
+    afterApprovedAt: "20 Sep 2026, 15:42",
+    afterActivity: [
+      { id: "ky-approved", title: "Final payout approved", detail: "Settlement snapshot SET-KY-2026-01 approved for transfer.", actor: "Mek · Finance Lead", at: "20 Sep 2026, 15:42", tone: "success" },
+      { id: "ky-submitted", title: "Submitted for approval", detail: "Calculation snapshot locked at ฿424,260.", actor: "Nina · Finance Operator", at: "20 Sep 2026, 10:16" },
+    ],
   },
   {
     id: "mae-hong-son",
@@ -224,6 +261,106 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     afterIssues: [],
     monthlyIssues: [],
     cycles: [{ id: "mhs-sep", label: "Sep 2026", clearedSales: 142000, refunds: 2100, fees: 11100, reserve: 25760, advance: 103040, status: "open" }],
+  },
+  {
+    id: "huai-nam-dang",
+    event: "Huai Nam Dang Trail Challenge",
+    organizer: "Northern Peaks Club",
+    eventDate: "6 Sep 2026",
+    afterDueDate: "22 Sep 2026",
+    afterDueDateISO: "2026-09-22",
+    afterHoldUntil: "20 Sep 2026",
+    eventState: "ended",
+    registrations: { total: 524, paid: 501, pending: 0, cancelled: 11, refunded: 12, disputed: 0 },
+    gross: 589000,
+    refunded: 12200,
+    pendingRefund: 0,
+    processingFees: 12400,
+    platformFee: 34300,
+    serviceFee: 1500,
+    adjustment: 0,
+    reconciliationDifference: 0,
+    bank: "KBank ···092-8",
+    accountName: "Northern Peaks Sports Co., Ltd.",
+    bankVerified: true,
+    afterStatus: "review",
+    monthlyStatus: "paid",
+    reserveRate: 20,
+    advanceCap: 500000,
+    afterIssues: [],
+    monthlyIssues: [],
+    cycles: [{ id: "hn-aug", label: "Aug 2026", clearedSales: 420000, refunds: 9000, fees: 33000, reserve: 75600, advance: 302400, status: "paid", reference: "KBNK-310826-5421" }],
+    afterActivity: [
+      { id: "hn-hold", title: "Refund hold completed", detail: "The 14-day protection period ended with no new blocking refunds.", actor: "System", at: "20 Sep 2026, 00:01", tone: "success" },
+    ],
+  },
+  {
+    id: "doi-tung",
+    event: "Doi Tung Sky Race",
+    organizer: "Highland Race Works",
+    eventDate: "7 Sep 2026",
+    afterDueDate: "22 Sep 2026",
+    afterDueDateISO: "2026-09-22",
+    afterHoldUntil: "21 Sep 2026",
+    eventState: "ended",
+    registrations: { total: 668, paid: 641, pending: 0, cancelled: 13, refunded: 14, disputed: 0 },
+    gross: 735000,
+    refunded: 17600,
+    pendingRefund: 0,
+    processingFees: 15600,
+    platformFee: 43100,
+    serviceFee: 1500,
+    adjustment: 0,
+    reconciliationDifference: 0,
+    bank: "Krungthai ···817-6",
+    accountName: "Highland Race Works Co., Ltd.",
+    bankVerified: true,
+    afterStatus: "approval",
+    monthlyStatus: "paid",
+    reserveRate: 20,
+    advanceCap: 650000,
+    afterIssues: [],
+    monthlyIssues: [],
+    cycles: [{ id: "dt-aug", label: "Aug 2026", clearedSales: 510000, refunds: 11000, fees: 40200, reserve: 91760, advance: 367040, status: "paid", reference: "KTB-310826-4470" }],
+    afterSnapshot: { id: "SET-DT-2026-01", amount: 657200, gross: 735000, deductions: 77800, bank: "Krungthai ···817-6", submittedAt: "21 Sep 2026, 09:20", submittedBy: "Nina · Finance Operator" },
+    afterActivity: [
+      { id: "dt-submitted", title: "Submitted for approval", detail: "Calculation snapshot SET-DT-2026-01 locked at ฿657,200.", actor: "Nina · Finance Operator", at: "21 Sep 2026, 09:20" },
+    ],
+  },
+  {
+    id: "kanchanaburi-river",
+    event: "Kanchanaburi River Trail",
+    organizer: "Wild Path Events",
+    eventDate: "8 Sep 2026",
+    afterDueDate: "23 Sep 2026",
+    afterDueDateISO: "2026-09-23",
+    afterHoldUntil: "22 Sep 2026",
+    eventState: "ended",
+    registrations: { total: 418, paid: 402, pending: 0, cancelled: 7, refunded: 9, disputed: 0 },
+    gross: 426000,
+    refunded: 9700,
+    pendingRefund: 0,
+    processingFees: 8900,
+    platformFee: 24700,
+    serviceFee: 1500,
+    adjustment: 0,
+    reconciliationDifference: 0,
+    bank: "BBL ···315-0",
+    accountName: "Wild Path Events Partnership",
+    bankVerified: true,
+    afterStatus: "returned",
+    monthlyStatus: "paid",
+    reserveRate: 15,
+    advanceCap: 380000,
+    afterIssues: [],
+    monthlyIssues: [],
+    cycles: [{ id: "kr-aug", label: "Aug 2026", clearedSales: 330000, refunds: 7200, fees: 26100, reserve: 44505, advance: 252195, status: "paid", reference: "BBL-310826-7714" }],
+    afterSnapshot: { id: "SET-KR-2026-01", amount: 381200, gross: 426000, deductions: 44800, bank: "BBL ···315-0", submittedAt: "21 Sep 2026, 08:40", submittedBy: "Nina · Finance Operator" },
+    afterReturnReason: "Attach the gateway reconciliation export and confirm the adjustment is zero before resubmitting.",
+    afterActivity: [
+      { id: "kr-returned", title: "Sent back to preparer", detail: "Gateway evidence is missing from the approval packet.", actor: "Mek · Finance Lead", at: "21 Sep 2026, 11:05", tone: "warning" },
+      { id: "kr-submitted", title: "Submitted for approval", detail: "Calculation snapshot SET-KR-2026-01 locked at ฿381,200.", actor: "Nina · Finance Operator", at: "21 Sep 2026, 08:40" },
+    ],
   },
   {
     id: "phuket-jungle",
@@ -257,6 +394,16 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
       { id: "pj-aug", label: "Aug 2026", clearedSales: 190000, refunds: 4700, fees: 14900, reserve: 25560, advance: 144840, status: "paid", reference: "SCB-310826-7228" },
     ],
     payoutReference: "SCB-070926-1108",
+    afterSnapshot: { id: "SET-PJ-2026-01", amount: 363900, gross: 405000, deductions: 41100, bank: "SCB ···880-1", submittedAt: "6 Sep 2026, 10:04", submittedBy: "Nina · Finance Operator" },
+    afterApprovedAt: "6 Sep 2026, 14:18",
+    afterTransferProof: "SCB-transfer-070926.pdf",
+    afterTransferDate: "7 Sep 2026, 11:08",
+    organizerNotifiedAt: "7 Sep 2026, 11:10",
+    afterActivity: [
+      { id: "pj-notified", title: "Organizer notified", detail: "Receipt and final settlement statement delivered.", actor: "System", at: "7 Sep 2026, 11:10", tone: "success" },
+      { id: "pj-paid", title: "Transfer confirmed", detail: "SCB reference SCB-070926-1108 recorded with evidence.", actor: "Nina · Finance Operator", at: "7 Sep 2026, 11:08", tone: "success" },
+      { id: "pj-approved", title: "Final payout approved", detail: "Settlement snapshot SET-PJ-2026-01 approved.", actor: "Mek · Finance Lead", at: "6 Sep 2026, 14:18" },
+    ],
   },
   {
     id: "pai-canyon",
@@ -278,7 +425,7 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     reconciliationDifference: 0,
     bank: "KBank ···100-9",
     accountName: "Northwest Trail Collective",
-    bankVerified: true,
+    bankVerified: false,
     afterStatus: "failed",
     monthlyStatus: "ready",
     reserveRate: 20,
@@ -287,6 +434,12 @@ export const payoutDemoEvents: PayoutDemoEvent[] = [
     monthlyIssues: [],
     cycles: [{ id: "pc-aug", label: "Aug 2026", clearedSales: 315000, refunds: 7200, fees: 24800, reserve: 56600, advance: 226400, status: "ready" }],
     failedReason: "Receiving account closed (AC04)",
+    afterSnapshot: { id: "SET-PC-2026-01", amount: 319200, gross: 358000, deductions: 38800, bank: "KBank ···100-9", submittedAt: "12 Sep 2026, 09:14", submittedBy: "Nina · Finance Operator" },
+    afterApprovedAt: "12 Sep 2026, 13:30",
+    afterActivity: [
+      { id: "pc-failed", title: "Bank transfer rejected", detail: "The receiving bank returned AC04: account closed.", actor: "Bank", at: "13 Sep 2026, 10:22", tone: "destructive" },
+      { id: "pc-approved", title: "Final payout approved", detail: "Settlement snapshot SET-PC-2026-01 approved.", actor: "Mek · Finance Lead", at: "12 Sep 2026, 13:30" },
+    ],
   },
   {
     id: "krabi-coast",
