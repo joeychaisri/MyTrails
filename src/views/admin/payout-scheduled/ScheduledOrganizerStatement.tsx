@@ -8,13 +8,18 @@ export default function ScheduledOrganizerStatement({event,cycle}:{event:Schedul
   const snapshot=cycle.snapshot;
   const previous=event.cycles.filter(c=>c.committed && c.window.cutoffAt<cycle.window.cutoffAt);
   const previousCutoff=previous.at(-1)?.window.cutoffAt;
-  const transactions=event.transactions.filter(t=>t.settledAt<=cycle.window.cutoffAt && (!previousCutoff || t.settledAt>previousCutoff));
-  const total=(kind:"sale"|"refund")=>transactions.filter(t=>t.kind===kind).reduce((sum,t)=>sum+t.amountSatang,0);
+  const sourceIds=new Set(snapshot?.sourceTransactionIds??[]);
+  const transactions=event.transactions.filter(t=>sourceIds.has(t.id) && Date.parse(t.settledAt)<=Date.parse(cycle.window.cutoffAt) && (!previousCutoff || Date.parse(t.settledAt)>Date.parse(previousCutoff)));
+  const nextDate=new Date(cycle.window.payoutDate+"T12:00:00Z");nextDate.setUTCMonth(nextDate.getUTCMonth()+1);
+  const total=(kind:"sale"|"refund"|"repayment")=>transactions.filter(t=>t.kind===kind).reduce((sum,t)=>sum+t.amountSatang,0);
   const rows:[string,string][]=[
     ["Payout period ends",date(cycle.window.cutoffAt)],
     ["Scheduled payout date",date(cycle.window.payoutDate)],
+    ["Next scheduled payout",event.closed?"No further payouts scheduled":date(nextDate.toISOString())+" · if a balance remains"],
     ["Collected this period",money(total("sale"))],
     ["Refunds this period",money(total("refund"))],
+    ["Organizer payments this period",money(total("repayment"))],
+    ["Post-cutoff refund adjustment",money(snapshot?.calculation.postCutoffRefundAdjustmentSatang??0)],
     ["Platform fee deducted this cycle",money(cycle.committed.feeDeductedSatang)],
     ["Platform fees collected to date",money(previous.reduce((s,c)=>s+c.committed!.feeDeductedSatang,0)+cycle.committed.feeDeductedSatang)],
     ["Fee carried forward",money(snapshot?.calculation.feeOutstandingSatang??0)],

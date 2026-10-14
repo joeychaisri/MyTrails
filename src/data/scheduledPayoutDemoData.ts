@@ -6,7 +6,13 @@ function sales(count:number,start=0,date="2026-09-01T03:00:00Z"):ScheduledTransa
 const base=(id:string,name:string,count:number):ScheduledEvent=>({id,name,organizer:"Trail Events Co. · demo",policy:{payDay:7,feePerParticipantSatang:1500,minimumParticipants:500,countBasis:"ever-paid"},bankAccount:"Demo bank ···1234",bankVersion:1,bankVerified:true,registrationClosed:false,eventEnded:false,pendingFinancialItems:0,transactions:sales(count),cycles:[],closed:false,activity:[]});
 const op=(e:ScheduledEvent,a:Parameters<typeof reduceScheduledEvent>[1],actor:"operator"|"approver"="operator")=>reduceScheduledEvent(e,a,{actor,actorId:actor==="operator"?"Nina · Operator":"Mek · Approver",now:SCHEDULED_DEMO_NOW});
 function prepared(e:ScheduledEvent) { e=op(e,{type:"generate-cycle",cycleId:"oct-2026",payoutMonth:"2026-10"});return op(e,{type:"cutoff",cycleId:"oct-2026"}); }
-function paid(e:ScheduledEvent) {e=prepared(e);e=op(e,{type:"submit",cycleId:"oct-2026"});e=op(e,{type:"approve",cycleId:"oct-2026"},"approver");return op(e,{type:"confirm-transfer",cycleId:"oct-2026",reference:"DEMO-OCT-01",confirmedAt:"2026-10-07T03:00:00Z",evidenceName:"demo-oct-receipt.pdf"});}
+function paid(e:ScheduledEvent) {
+  const historical=(action:Parameters<typeof reduceScheduledEvent>[1],actor:"operator"|"approver"="operator",now="2026-10-07T02:00:00Z")=>{
+    e=reduceScheduledEvent(e,action,{actor,actorId:actor==="operator"?"Nina · Operator":"Mek · Approver",now});
+  };
+  historical({type:"generate-cycle",cycleId:"oct-2026",payoutMonth:"2026-10"});historical({type:"cutoff",cycleId:"oct-2026"});historical({type:"submit",cycleId:"oct-2026"});historical({type:"approve",cycleId:"oct-2026"},"approver");
+  historical({type:"confirm-transfer",cycleId:"oct-2026",reference:"DEMO-OCT-01",confirmedAt:"2026-10-07T03:00:00Z",evidenceName:"demo-oct-receipt.pdf"},"operator","2026-10-07T03:00:00Z");return e;
+}
 function createSeed():ScheduledDemoState {
   const normal=prepared(base("c-normal","Community Run · first payout",300));
   const shortage=prepared(base("c-fee-shortage","Small Run · fee carry-forward",5));

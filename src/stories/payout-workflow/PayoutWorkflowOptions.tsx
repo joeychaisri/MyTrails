@@ -562,7 +562,7 @@ export function PayoutMonthlyOption() {
           </div>
         </section>
 
-        <section className="grid gap-5 lg:grid-cols-3">
+        <section className="grid gap-5 lg:grid-cols-2">
           <Card>
             <CardHeader><CardTitle className="text-lg">Difference from production</CardTitle></CardHeader>
             <CardContent>

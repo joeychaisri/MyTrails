@@ -7,9 +7,21 @@ const fixture = (count=300):ScheduledEvent => ({id:"test",name:"Test run",organi
 const act=(event:ScheduledEvent,action:ScheduledAction,actor:ScheduledActor="operator",actorId=actor)=>reduceScheduledEvent(event,action,{actor,actorId,now:"2026-11-07T03:00:00Z"});
 const cycle=(count=300)=>act(act(fixture(count),{type:"generate-cycle",cycleId:"oct",payoutMonth:"2026-10"}),{type:"cutoff",cycleId:"oct"});
 const ready=(count=300)=>act(act(cycle(count),{type:"submit",cycleId:"oct"}),{type:"approve",cycleId:"oct"},"approver");
-const transfer:ScheduledAction={type:"confirm-transfer",cycleId:"oct",reference:"DEMO-001",confirmedAt:"2026-10-07T03:00:00Z",evidenceName:"demo-proof.pdf"};
+const transfer:ScheduledAction={type:"confirm-transfer",cycleId:"oct",reference:"DEMO-001",confirmedAt:"2026-11-07T03:00:00Z",evidenceName:"demo-proof.pdf"};
 
 describe("scheduled ledger workflow",()=>{
+  it("re-prepares a returned payout with a disclosed post-cutoff refund adjustment",()=>{
+    let r=act(ready(),{type:"add-transaction",transaction:{id:"late",kind:"refund",amountSatang:5000000,settledAt:"2026-10-01T03:00:00Z"}});
+    r=act(r,{type:"submit",cycleId:"oct"});
+    expect(r.cycles[0].snapshot?.calculation.payoutSatang).toBe(24250000);
+    r=act(r,{type:"approve",cycleId:"oct"},"approver");
+    r=act(r,{...transfer,confirmedAt:"2026-11-07T03:00:00Z"});
+    expect(r.cycles[0].committed?.transferredSatang).toBe(24250000);
+    expect(scheduledCloseEligibility({...r,eventEnded:true,registrationClosed:true}).canClose).toBe(true);
+  });
+  it("rejects a transfer confirmed before its approval was prepared",()=>{
+    expect(()=>act(ready(),{...transfer,confirmedAt:"2026-10-07T03:00:00Z"})).toThrow(/prepar|approv/i);
+  });
   it("commits fees and cash once, after independent approval and confirmed evidence",()=>{
     const r=ready(); expect(r.cycles[0].committed).toBeUndefined();
     const paid=act(r,transfer); expect(paid.cycles[0].committed?.transferredSatang).toBe(29250000);
@@ -88,5 +100,13 @@ describe("isolated C persistence",()=>{
     localStorage.setItem(SCHEDULED_STORAGE_KEY,JSON.stringify({version:2,events:[]})); expect(loadScheduledDemo().recovered).toBe(true);
     const bad=fixture();bad.transactions[0].amountSatang=-1;
     localStorage.setItem(SCHEDULED_STORAGE_KEY,JSON.stringify({version:1,events:[bad]})); expect(loadScheduledDemo().recovered).toBe(true);
+  });
+  it("recovers impossible calendar dates and multiple unresolved cycles",()=>{
+    const bad=cycle();bad.cycles[0].window.payoutDate="2026-13-07";
+    localStorage.setItem(SCHEDULED_STORAGE_KEY,JSON.stringify({version:1,events:[bad]}));
+    expect(loadScheduledDemo().recovered).toBe(true);
+    const duplicated=cycle();duplicated.cycles.push({...duplicated.cycles[0],id:"extra"});
+    localStorage.setItem(SCHEDULED_STORAGE_KEY,JSON.stringify({version:1,events:[duplicated]}));
+    expect(loadScheduledDemo().recovered).toBe(true);
   });
 });

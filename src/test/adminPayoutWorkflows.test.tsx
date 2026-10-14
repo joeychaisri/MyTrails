@@ -6,12 +6,12 @@ import AdminFinancials from "@/views/admin/AdminFinancials";
 
 const onMarkPaid = vi.fn();
 
-const FinancialsFromStore = ({ workflow = "select" }: { workflow?: "select" | "after-event" | "monthly" }) => {
+const FinancialsFromStore = ({ workflow = "select" }: { workflow?: "select" | "after-event" | "monthly" | "scheduled" }) => {
   const { events, organizers, settings } = useEventsStore();
   return <AdminFinancials events={events} organizers={organizers} settings={settings} onMarkPaid={onMarkPaid} initialWorkflow={workflow} />;
 };
 
-const renderFinancials = (workflow?: "select" | "after-event" | "monthly") => render(<EventsProvider><FinancialsFromStore workflow={workflow} /></EventsProvider>);
+const renderFinancials = (workflow?: "select" | "after-event" | "monthly" | "scheduled") => render(<EventsProvider><FinancialsFromStore workflow={workflow} /></EventsProvider>);
 
 const runConfirmedAction = (name: RegExp) => {
   fireEvent.click(screen.getByRole("button", { name }));
@@ -38,6 +38,15 @@ describe("interactive payout workflows in Admin Financials", { timeout: 15_000 }
   afterEach(() => {
     cleanup();
     onMarkPaid.mockReset();
+  });
+
+  it("keeps C closing actions separate from production payout mutations", () => {
+    renderFinancials("scheduled");
+    fireEvent.click(screen.getByRole("button", { name: /Finished Run · zero-balance closing/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Close event account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm action" }));
+    expect(screen.getByText("Event account closed")).toBeInTheDocument();
+    expect(onMarkPaid).not.toHaveBeenCalled();
   });
 
   it("walks Option A from hold through the organizer receipt", () => {

@@ -7,6 +7,7 @@ export interface ScheduledCalculation {
   paidParticipants: number; salesSatang: MoneySatang; refundsSatang: MoneySatang; repaymentsSatang: MoneySatang;
   feeDueSatang: MoneySatang; feeCollectedSatang: MoneySatang; cashBalanceSatang: MoneySatang;
   feeToDeductSatang: MoneySatang; feeOutstandingSatang: MoneySatang; payoutSatang: MoneySatang; recoveryDueSatang: MoneySatang;
+  postCutoffRefundAdjustmentSatang?: MoneySatang;
 }
 export interface CalculateScheduledInput { policy: ScheduledPolicy; cutoffAt: string; transactions: ScheduledTransaction[]; committedCycles: CommittedCycle[] }
 export interface ScheduledWindow { cutoffAt: string; payoutDate: string }
@@ -15,7 +16,7 @@ export type ScheduledCycleStatus = "open" | "review" | "approval" | "returned" |
 export interface ScheduledSnapshot { calculation: ScheduledCalculation; sourceTransactionIds: string[]; bankVersion: number; bankAccount: string; preparedBy: string; preparedAt: string }
 export interface ScheduledCycle {
   id: string; window: ScheduledWindow; status: ScheduledCycleStatus; snapshot?: ScheduledSnapshot;
-  previousSnapshots?: ScheduledSnapshot[]; approvedBy?: string; returnReason?: string;
+  previousSnapshots?: ScheduledSnapshot[]; approvedBy?: string; approvedAt?: string; returnReason?: string;
   transfer?: { reference: string; confirmedAt: string; evidenceName: string }; committed?: CommittedCycle;
 }
 export interface ScheduledEvent {

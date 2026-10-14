@@ -32,7 +32,7 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
     const cycle=event.cycles.find(c=>c.id===(action as {cycleId:string}).cycleId);
     requireCondition(cycle,"Payout cycle not found."); return cycle!;
   };
-  const invalidate=(cycle:ScheduledCycle,reason:string)=>{cycle.status="returned";cycle.returnReason=reason;cycle.approvedBy=undefined;};
+  const invalidate=(cycle:ScheduledCycle,reason:string)=>{cycle.status="returned";cycle.returnReason=reason;cycle.approvedBy=undefined;cycle.approvedAt=undefined;};
   const canTransfer=(cycle:ScheduledCycle)=>{
     const snap=cycle.snapshot!;
     requireCondition(event.bankVerified && snap.bankVersion===event.bankVersion && snap.bankAccount===event.bankAccount,"Verify the account and submit a fresh approval.");
@@ -58,15 +58,27 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
       operator();const c=find();requireCondition(["review","returned"].includes(c.status),"Cycle is not ready for preparation.");
       requireCondition(event.bankVerified && !event.pendingFinancialItems,"Verify the bank and resolve pending financial exceptions.");
       const calculation=eventCalculation(event,c.window.cutoffAt);
+      // Keep the sales cutoff, but disclose a refund adjustment when later refunds
+      // reduce the cash actually available for this untransferred payout.
+      const live=eventCalculation(event);
+      const adjustment=Math.max(0,calculation.cashBalanceSatang-live.cashBalanceSatang);
+      if(adjustment) {
+        calculation.postCutoffRefundAdjustmentSatang=adjustment;
+        calculation.cashBalanceSatang-=adjustment;
+        calculation.feeToDeductSatang=Math.min(Math.max(calculation.cashBalanceSatang,0),calculation.feeDueSatang-calculation.feeCollectedSatang);
+        calculation.feeOutstandingSatang=calculation.feeDueSatang-calculation.feeCollectedSatang-calculation.feeToDeductSatang;
+        calculation.payoutSatang=Math.max(calculation.cashBalanceSatang-calculation.feeToDeductSatang,0);
+        calculation.recoveryDueSatang=Math.max(-calculation.cashBalanceSatang,0);
+      }
       requireCondition(!calculation.recoveryDueSatang,"Recover the negative balance before preparing a payout.");
       if(c.snapshot) c.previousSnapshots=[...(c.previousSnapshots??[]),c.snapshot];
       const snapshot:ScheduledSnapshot={calculation,sourceTransactionIds:event.transactions.filter(t=>validTimestamp(t.settledAt)<=validTimestamp(c.window.cutoffAt)).map(t=>t.id),bankVersion:event.bankVersion,bankAccount:event.bankAccount,preparedBy:context.actorId,preparedAt:context.now};
-      c.snapshot=snapshot;c.status="approval";c.approvedBy=undefined;c.returnReason=undefined;break;
+      c.snapshot=snapshot;c.status="approval";c.approvedBy=undefined;c.approvedAt=undefined;c.returnReason=undefined;break;
     }
     case "approve": {
       approver();const c=find();requireCondition(c.status==="approval" && c.snapshot,"No prepared snapshot awaits approval.");
       requireCondition(c.snapshot!.preparedBy!==context.actorId,"The preparer cannot approve their own payout.");
-      canTransfer(c);c.status="ready";c.approvedBy=context.actorId;break;
+      canTransfer(c);c.status="ready";c.approvedBy=context.actorId;c.approvedAt=context.now;break;
     }
     case "return": {approver();const c=find();requireCondition(c.status==="approval" && action.reason.trim(),"Return a submitted calculation with a reason.");invalidate(c,action.reason.trim());break;}
     case "confirm-transfer": {
@@ -74,6 +86,7 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
       requireCondition(c.snapshot!.calculation.payoutSatang>0,"Use no-transfer completion for a zero payout.");
       requireCondition(action.reference.trim() && action.evidenceName.trim(),"Reference and transfer evidence are required.");
       const confirmed=validTimestamp(action.confirmedAt);
+      requireCondition(c.approvedAt && confirmed>=validTimestamp(c.approvedAt) && confirmed>=validTimestamp(c.snapshot!.preparedAt),"Transfer confirmation cannot predate preparation or approval.");
       requireCondition(confirmed>=Date.parse(c.window.payoutDate+"T00:00:00+07:00") && confirmed<=validTimestamp(context.now),"Confirmation must be on/after the payout date and no later than demo time.");
       c.transfer={reference:action.reference.trim(),confirmedAt:action.confirmedAt,evidenceName:action.evidenceName.trim()};
       c.committed={id:c.id,cutoffAt:c.window.cutoffAt,feeDeductedSatang:c.snapshot!.calculation.feeToDeductSatang,transferredSatang:c.snapshot!.calculation.payoutSatang};c.status="paid";break;
@@ -92,6 +105,7 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
       for(const c of event.cycles) {
         if (["approval","ready","failed"].includes(c.status) && c.snapshot && (validTimestamp(action.transaction.settledAt)<=validTimestamp(c.window.cutoffAt) || live.cashBalanceSatang<c.snapshot.calculation.payoutSatang+c.snapshot.calculation.feeToDeductSatang)) invalidate(c,"Settled financial data changed; prepare a fresh calculation.");
         if(c.status==="recovery" && live.recoveryDueSatang===0) {
+          c.snapshot={calculation:{...live,feeToDeductSatang:0,feeOutstandingSatang:live.feeDueSatang-live.feeCollectedSatang,payoutSatang:0},sourceTransactionIds:event.transactions.map(t=>t.id),bankVersion:event.bankVersion,bankAccount:event.bankAccount,preparedBy:context.actorId,preparedAt:context.now};
           c.status="no-payout";c.committed={id:c.id,cutoffAt:c.window.cutoffAt,feeDeductedSatang:0,transferredSatang:0};c.returnReason="Recovery cleared through recorded organizer repayments; inspect the repayment history.";
         }
       }

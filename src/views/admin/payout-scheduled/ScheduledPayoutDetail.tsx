@@ -12,7 +12,7 @@ import { money,date } from "./format";
 
 export default function ScheduledPayoutDetail({event,cycle,actor,onAction,onSelectCycle,now,onAdvancePayoutDate}:{event:ScheduledEvent;cycle?:ScheduledCycle;actor:ScheduledActor;onAction:(a:ScheduledAction)=>void;onSelectCycle:(id:string)=>void;now:string;onAdvancePayoutDate:()=>void}) {
   const [reference,setReference]=useState(""),[evidence,setEvidence]=useState(""),[reason,setReason]=useState("");
-  const [confirmed,setConfirmed]=useState((cycle?.window.payoutDate??"2026-11-07")+"T10:00");
+  const [confirmed,setConfirmed]=useState(new Date(Math.max(Date.parse((cycle?.window.payoutDate??"2026-11-07")+"T10:00:00+07:00"),Date.parse(cycle?.approvedAt??now))+7*60*60*1000).toISOString().slice(0,16));
   const latest=event.cycles.at(-1);
   const [month,setMonth]=useState(()=>{const d=new Date((latest?.window.payoutDate??"2026-09-07")+"T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,7);});
   const b=cycle?.snapshot?.calculation??eventCalculation(event,cycle?.window.cutoffAt);
@@ -30,9 +30,11 @@ export default function ScheduledPayoutDetail({event,cycle,actor,onAction,onSele
         ["Paid participants to cutoff",String(b.paidParticipants)],
         ["Collected to cutoff",money(b.salesSatang)],
         ["Refunds to cutoff",money(b.refundsSatang)],
+        ["Organizer payments to cutoff",money(b.repaymentsSatang)],
         ["Fee due · ฿15/person, minimum 500",money(b.feeDueSatang)],
         ["Fees collected before this cycle",money(b.feeCollectedSatang)],
         ["Available after prior payouts",money(b.cashBalanceSatang)],
+        ["Post-cutoff refund adjustment",money(b.postCutoffRefundAdjustmentSatang??0)],
         ["Fee deducted this cycle",money(b.feeToDeductSatang)],
         ["Fee carried forward",money(b.feeOutstandingSatang)],
         ["Scheduled payout",money(b.payoutSatang)],
