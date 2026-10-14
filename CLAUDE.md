@@ -280,3 +280,9 @@ Both settings live in the single `platform_settings` row (`service_fee`, `commis
 1. Create `src/views/runner/<event-slug>/` folder
 2. Add `<EventName>Page.tsx` + CSS files (copy pyt-landing as template)
 3. Add route in `src/App.tsx`: `<Route path="/events/<slug>" element={<EventNamePage />} />`
+
+## Option C deployment — 14 Oct 2026
+
+The Draft C experiment is published in Admin Financials (`/organizer/admin?page=financials&workflow=scheduled`) and the Storybook decision pack (`/journey/?path=/story/experiments-not-for-build-payout-workflow-options--option-c-scheduled`). The live app remains built with `VITE_DATA_SOURCE=supabase`; C itself only uses its isolated browser demo ledger.
+
+Verification: 214 tests passed, typecheck passed, desktop/mobile walkthrough passed, and live catalog C rendering had no page errors, write requests or horizontal overflow. App/catalog directories were exchanged atomically; prior hashed assets are retained for existing tabs. Rollback artifacts and source-doc backups: `/home/joey/backups/mytrails-option-c-20261014T154242Z` (`deployment.json`, `dist-before/`, `storybook-dist-before/`, `source-before/`). No database migration or real payout was performed.

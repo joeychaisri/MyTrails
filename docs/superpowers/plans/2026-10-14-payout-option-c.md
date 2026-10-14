@@ -390,3 +390,11 @@ Use the existing global decorators. Ensure the C smoke run cannot touch A/B pers
 - C remains Draft and browser-only; no database migration, real payout, email or LINE send occurred.
 - Ruling: Keep the existing A/B monthly layout unchanged; only the three-model chooser/comparison uses three columns.
 - Delivery is a staged update to the existing app/catalog as part of Joey's approved implementation request, preserving Supabase mode and providing rollback artifacts.
+
+## Published result
+
+- App: https://mytrails.theingress.co/organizer/admin?page=financials&workflow=scheduled
+- PO catalog: https://mytrails.theingress.co/journey/?path=/story/experiments-not-for-build-payout-workflow-options--option-c-scheduled
+- Rollback: `/home/joey/backups/mytrails-option-c-20261014T154242Z`
+- Live verification: exact app-shell bytes match the staged Supabase-mode build; catalog has 11 C entries. Browser-rendered live C had no page errors, write requests or horizontal overflow.
+- Last change after functional verification only clarified the label “Organizer payments recorded”; delivery builds include that copy change.
