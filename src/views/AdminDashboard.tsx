@@ -37,7 +37,7 @@ const isAdminPage = (page: string | null | undefined): page is AdminPage =>
   page === "overview" || page === "approvals" || page === "financials" || page === "users" || page === "settings";
 
 const isPayoutWorkflow = (workflow: string | null): workflow is AdminPayoutWorkflow =>
-  workflow === "after-event" || workflow === "monthly" || workflow === "current";
+  workflow === "after-event" || workflow === "monthly" || workflow === "scheduled" || workflow === "current";
 
 const payoutCycleFromQuery = (cycle: string | null): MonthlyView =>
   cycle === "jul-2026" ? "Jul 2026" : cycle === "aug-2026" ? "Aug 2026" : cycle === "final" ? "Final settlement" : "Sep 2026";
@@ -102,6 +102,13 @@ const AdminDashboard = () => {
     setSearchParams(next, { replace: true });
   };
 
+  const selectScheduledPayoutEvent = (eventId: string | null, cycleId?: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (eventId) next.set("event", eventId); else next.delete("event");
+    if (eventId && cycleId) next.set("cycle", cycleId); else next.delete("cycle");
+    setSearchParams(next, { replace: true });
+  };
+
   const selectPayoutEvent = (eventId: string | null, cycle?: MonthlyView) => {
     const next = new URLSearchParams(searchParams);
     if (eventId) next.set("event", eventId);
@@ -133,6 +140,8 @@ const AdminDashboard = () => {
             onWorkflowChange={selectPayoutWorkflow}
             initialPayoutEventId={payoutEventId}
             initialPayoutCycle={payoutCycle}
+            initialScheduledCycleId={searchParams.get("cycle") ?? undefined}
+            onScheduledEventChange={selectScheduledPayoutEvent}
             onPayoutEventChange={selectPayoutEvent}
           />
         );

@@ -29,6 +29,8 @@ import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import PayoutWorkflowPreview, { type MonthlyView, type PayoutWorkflowMode } from "@/views/admin/PayoutWorkflowPreview";
 
+import ScheduledPayoutPreview from "@/views/admin/payout-scheduled/ScheduledPayoutPreview";
+
 interface AdminFinancialsProps {
   events: Event[];
   organizers: AdminOrganizer[];
@@ -40,11 +42,13 @@ interface AdminFinancialsProps {
   onWorkflowChange?: (workflow: AdminPayoutWorkflow) => void;
   initialPayoutEventId?: string;
   initialPayoutCycle?: MonthlyView;
+  initialScheduledCycleId?: string;
+  onScheduledEventChange?: (eventId: string | null, cycleId?: string) => void;
   onPayoutEventChange?: (eventId: string | null, cycle?: MonthlyView) => void;
 }
 
 export type AdminFinanceTab = "queue" | "paid" | "refunds";
-export type AdminPayoutWorkflow = PayoutWorkflowMode | "current" | "select";
+export type AdminPayoutWorkflow = PayoutWorkflowMode | "scheduled" | "current" | "select";
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", minimumFractionDigits: 0 }).format(amount);
@@ -278,7 +282,7 @@ const LiveFinancials = ({
 };
 
 const workflowChoices: Array<{
-  id: PayoutWorkflowMode;
+  id: PayoutWorkflowMode | "scheduled";
   title: string;
   description: string;
   badge: string;
@@ -306,6 +310,8 @@ const workflowChoices: Array<{
   },
 ];
 
+workflowChoices.push({ id: "scheduled", title: "Option C · Scheduled full payouts", description: "Collected balance after per-person fees · inspired by Runlah", badge: "Draft experiment", icon: CalendarClock, timeline: ["Cutoff", "Deduct outstanding fees", "Approve and transfer", "Repeat / close"], benefits: ["One monthly payout on day 7 or 22", "฿15 per participant, minimum 500", "Full remaining balance, no reserve"] });
+
 const AdminFinancials = ({
   events,
   organizers,
@@ -317,6 +323,8 @@ const AdminFinancials = ({
   onWorkflowChange,
   initialPayoutEventId,
   initialPayoutCycle,
+  initialScheduledCycleId,
+  onScheduledEventChange,
   onPayoutEventChange,
 }: AdminFinancialsProps) => {
   const [workflow, setWorkflow] = useState<AdminPayoutWorkflow>(initialWorkflow);
@@ -341,7 +349,7 @@ const AdminFinancials = ({
     <Dialog open={liveConfirmOpen} onOpenChange={setLiveConfirmOpen}>
       <DialogContent>
         <DialogHeader><DialogTitle>Open live Financials?</DialogTitle><DialogDescription>You are leaving the interactive proposal and entering the data-backed financial workspace. Actions there can record a real payout.</DialogDescription></DialogHeader>
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold text-destructive">Live data and live actions</p><p className="mt-1 text-muted-foreground">Use the A/B previews for the PO walkthrough. Continue only when you intend to work with current operational records.</p></div>
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold text-destructive">Live data and live actions</p><p className="mt-1 text-muted-foreground">Use the A/B/C previews for the PO walkthrough. Continue only when you intend to work with current operational records.</p></div>
         <DialogFooter><Button variant="outline" onClick={() => setLiveConfirmOpen(false)}>Stay in demo</Button><Button variant="destructive" onClick={() => { setLiveConfirmOpen(false); selectWorkflow("current"); }}>Open live Financials</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -353,10 +361,10 @@ const AdminFinancials = ({
         <div className="max-w-3xl">
           <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">PO decision preview</Badge><Badge variant="secondary">Interactive mock data</Badge></div>
           <h2 className="mt-4 text-3xl font-bold tracking-tight">Choose an organizer payout model</h2>
-          <p className="mt-3 text-base leading-7 text-muted-foreground">Explore each complete Finance workflow using the same events and amounts. The dashboards, calculations, operational risks, and organizer statements change to match the selected model.</p>
+          <p className="mt-3 text-base leading-7 text-muted-foreground">Compare payout timing and fee models. A/B retain MyTrails fees; C uses a separate per-person fee model inspired by Runlah, with clearly labelled demo assumptions.</p>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-3">
           {workflowChoices.map((choice) => {
             const Icon = choice.icon;
             return (
@@ -376,7 +384,7 @@ const AdminFinancials = ({
           })}
         </div>
 
-        <Card><CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs text-muted-foreground">Primary work unit</p><p className="mt-1 font-semibold">Event vs monthly cycle</p></div><div><p className="text-xs text-muted-foreground">Transfer frequency</p><p className="mt-1 font-semibold">Once vs recurring</p></div><div><p className="text-xs text-muted-foreground">Refund risk</p><p className="mt-1 font-semibold">Low vs reserve-managed</p></div><div><p className="text-xs text-muted-foreground">Final reconciliation</p><p className="mt-1 font-semibold">Direct vs true-up</p></div></CardContent></Card>
+        <Card><CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs text-muted-foreground">Primary work unit</p><p className="mt-1 font-semibold">Event vs monthly cycle</p></div><div><p className="text-xs text-muted-foreground">Transfer frequency</p><p className="mt-1 font-semibold">Once vs recurring</p></div><div><p className="text-xs text-muted-foreground">Refund risk</p><p className="mt-1 font-semibold">Hold / reserve / full balance</p></div><div><p className="text-xs text-muted-foreground">Final reconciliation</p><p className="mt-1 font-semibold">Final settlement or ledger closing</p></div></CardContent></Card>
 
         <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-5 text-center sm:flex-row sm:text-left"><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4" />Demo data is saved in this browser only. No Supabase records are changed.</div><Button variant="ghost" size="sm" onClick={() => requestWorkflow("current")}><Database className="mr-2 h-4 w-4" />Open current Financials</Button></div>
         {liveConfirmation}
@@ -393,18 +401,21 @@ const AdminFinancials = ({
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Payout policy</p>
               <Badge variant="outline">PO scenario</Badge>
             </div>
-            <h2 id="payout-workflow-heading" className="mt-1 text-lg font-semibold">{workflow === "after-event" ? "Pay after each event" : workflow === "monthly" ? "Monthly advances with final settlement" : "Current financial operations"}</h2>
+            <h2 id="payout-workflow-heading" className="mt-1 text-lg font-semibold">{workflow === "after-event" ? "Pay after each event" : workflow === "monthly" ? "Monthly advances with final settlement" : workflow === "scheduled" ? "Scheduled full payouts after registration fees" : "Current financial operations"}</h2>
           </div>
           <div className="flex flex-wrap gap-2">
             {workflow !== "after-event" && <Button variant="outline" size="sm" onClick={() => requestWorkflow("after-event")}><Banknote className="mr-2 h-4 w-4" />View after-event policy</Button>}
             {workflow !== "monthly" && <Button variant="outline" size="sm" onClick={() => requestWorkflow("monthly")}><ArrowLeftRight className="mr-2 h-4 w-4" />View monthly policy</Button>}
+            {workflow !== "scheduled" && <Button variant="outline" size="sm" onClick={() => requestWorkflow("scheduled")}><CalendarClock className="mr-2 h-4 w-4" />View scheduled policy</Button>}
             <Button variant={workflow === "current" ? "destructive" : "ghost"} size="sm" onClick={() => requestWorkflow("current")}><Database className="mr-2 h-4 w-4" />{workflow === "current" ? "Live UI" : "Current UI"}</Button>
             <Button variant="ghost" size="sm" onClick={() => selectWorkflow("select")}>Compare policies</Button>
           </div>
         </div>
       </section>
 
-      {workflow === "current" ? (
+      {workflow === "scheduled" ? (
+        <ScheduledPayoutPreview initialEventId={initialPayoutEventId} initialCycleId={initialScheduledCycleId} onEventChange={onScheduledEventChange} />
+      ) : workflow === "current" ? (
         <LiveFinancials
           events={events}
           organizers={organizers}

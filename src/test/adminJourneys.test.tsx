@@ -52,6 +52,24 @@ describe("Admin handoff journeys", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => cleanup());
 
+  it("opens Option C and keeps its cycle bookmark separate from Option B", () => {
+    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials"]}><EventsProvider><AdminDashboard /><LocationProbe /></EventsProvider></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /Explore Option C/i }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent("workflow=scheduled");
+    fireEvent.click(screen.getByRole("button", { name: /Growing Run/i }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent("cycle=nov-2026");
+    fireEvent.click(screen.getByRole("button", { name: /View monthly policy/i }));
+    expect(screen.getByRole("heading", { name: /Monthly payout operations/i })).toBeInTheDocument();
+    expect(screen.getByTestId("location-search")).not.toHaveTextContent("c-growth");
+    expect(screen.getByTestId("location-search")).not.toHaveTextContent("nov-2026");
+  });
+
+  it("restores an Option C raw cycle deep link", () => {
+    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials&workflow=scheduled&event=c-growth&cycle=nov-2026"]}><EventsProvider><AdminDashboard /></EventsProvider></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: /Growing Run/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Cycle calculation · nov-2026/i })).toBeInTheDocument();
+  });
+
   it("deep-links to an Admin section and keeps sidebar navigation in the URL", () => {
     render(
       <MemoryRouter initialEntries={["/organizer/admin?page=financials"]}>
