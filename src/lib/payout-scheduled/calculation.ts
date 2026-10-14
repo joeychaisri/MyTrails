@@ -1,0 +1,47 @@
+import type { CalculateScheduledInput, ScheduledCalculation, ScheduledEvent } from "./types";
+
+export function moneyInteger(value: number): number {
+  if (!Number.isSafeInteger(value)) throw new Error("Money must be a finite safe integer in satang.");
+  return value;
+}
+export function validTimestamp(value: string): number {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) throw new Error("Invalid settled timestamp.");
+  return Date.parse(value);
+}
+export function calculateScheduled({ policy, cutoffAt, transactions, committedCycles }: CalculateScheduledInput): ScheduledCalculation {
+  const cutoff=validTimestamp(cutoffAt);
+  if (![7,22].includes(policy.payDay) || policy.countBasis!=="ever-paid" || !Number.isSafeInteger(policy.minimumParticipants) || policy.minimumParticipants<0 || moneyInteger(policy.feePerParticipantSatang)<0) throw new Error("Invalid fee policy.");
+  const ids=new Set<string>(), participants=new Set<string>();
+  let salesSatang=0,refundsSatang=0,repaymentsSatang=0;
+  for (const tx of transactions) {
+    if (!tx.id || ids.has(tx.id)) throw new Error("Duplicate or missing financial transaction ID.");
+    ids.add(tx.id);
+    if (moneyInteger(tx.amountSatang)<0) throw new Error("Negative transaction amount.");
+    const timestamp=validTimestamp(tx.settledAt);
+    if (!["sale","refund","repayment"].includes(tx.kind)) throw new Error("Unknown transaction kind.");
+    if (tx.kind==="sale" && !tx.registrationId?.trim()) throw new Error("Sale requires a registration identifier.");
+    if (timestamp>cutoff) continue;
+    if (tx.kind==="sale") { participants.add(tx.registrationId!); salesSatang=moneyInteger(salesSatang+tx.amountSatang); }
+    if (tx.kind==="refund") refundsSatang=moneyInteger(refundsSatang+tx.amountSatang);
+    if (tx.kind==="repayment") repaymentsSatang=moneyInteger(repaymentsSatang+tx.amountSatang);
+  }
+  const cycleIds=new Set<string>();
+  let feeCollectedSatang=0,transferredSatang=0;
+  for (const cycle of committedCycles) {
+    if (!cycle.id || cycleIds.has(cycle.id)) throw new Error("Duplicate committed cycle ID.");
+    cycleIds.add(cycle.id);
+    if (validTimestamp(cycle.cutoffAt)>cutoff) throw new Error("Cannot calculate before a committed cycle.");
+    if (moneyInteger(cycle.feeDeductedSatang)<0 || moneyInteger(cycle.transferredSatang)<0) throw new Error("Negative committed amount.");
+    feeCollectedSatang=moneyInteger(feeCollectedSatang+cycle.feeDeductedSatang);
+    transferredSatang=moneyInteger(transferredSatang+cycle.transferredSatang);
+  }
+  const feeDueSatang=moneyInteger(Math.max(participants.size,policy.minimumParticipants)*policy.feePerParticipantSatang);
+  if (feeCollectedSatang>feeDueSatang) throw new Error("Collected fees exceed the applicable fee.");
+  const cashBalanceSatang=moneyInteger(moneyInteger(moneyInteger(salesSatang-refundsSatang)+repaymentsSatang)-feeCollectedSatang-transferredSatang);
+  const feeToDeductSatang=Math.min(Math.max(cashBalanceSatang,0),feeDueSatang-feeCollectedSatang);
+  return { paidParticipants:participants.size,salesSatang,refundsSatang,repaymentsSatang,feeDueSatang,feeCollectedSatang,cashBalanceSatang,feeToDeductSatang,feeOutstandingSatang:feeDueSatang-feeCollectedSatang-feeToDeductSatang,payoutSatang:Math.max(cashBalanceSatang-feeToDeductSatang,0),recoveryDueSatang:Math.max(-cashBalanceSatang,0) };
+}
+
+export function eventCalculation(event: ScheduledEvent, cutoffAt = "9999-12-31T23:59:59.999Z") {
+  return calculateScheduled({ policy:event.policy,transactions:event.transactions,cutoffAt,committedCycles:event.cycles.flatMap(c=>c.committed ? [c.committed] : []) });
+}
