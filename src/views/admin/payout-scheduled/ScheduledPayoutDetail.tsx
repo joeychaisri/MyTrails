@@ -30,7 +30,7 @@ export default function ScheduledPayoutDetail({event,cycle,actor,onAction,onSele
         ["Paid participants to cutoff",String(b.paidParticipants)],
         ["Collected to cutoff",money(b.salesSatang)],
         ["Refunds to cutoff",money(b.refundsSatang)],
-        ["Organizer payments to cutoff",money(b.repaymentsSatang)],
+        ["Organizer payments recorded",money(b.repaymentsSatang)],
         ["Fee due · ฿15/person, minimum 500",money(b.feeDueSatang)],
         ["Fees collected before this cycle",money(b.feeCollectedSatang)],
         ["Available after prior payouts",money(b.cashBalanceSatang)],
