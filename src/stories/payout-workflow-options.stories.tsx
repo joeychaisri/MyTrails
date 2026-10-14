@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import ScheduledPayoutPreview from "@/views/admin/payout-scheduled/ScheduledPayoutPreview";
 import {
   PayoutAfterEventOption,
   PayoutDecisionOverview,
@@ -25,4 +26,8 @@ export const OptionAAfterEvent: Story = {
 
 export const OptionBMonthly: Story = {
   render: () => <PayoutMonthlyOption />,
+};
+
+export const OptionCScheduled: Story = {
+  render: () => <div className="min-h-screen bg-background p-5 text-foreground"><ScheduledPayoutPreview persist={false} /></div>,
 };

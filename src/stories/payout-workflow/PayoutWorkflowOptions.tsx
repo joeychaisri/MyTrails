@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 const decisionStory = "?path=/story/experiments-not-for-build-payout-workflow-options--decision-overview";
 const optionAStory = "?path=/story/experiments-not-for-build-payout-workflow-options--option-a-after-event";
+const optionCStory = "?path=/story/experiments-not-for-build-payout-workflow-options--option-c-scheduled";
 const optionBStory = "?path=/story/experiments-not-for-build-payout-workflow-options--option-b-monthly";
 
 const money = (amount: number) =>
@@ -28,7 +29,7 @@ const money = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
-function StoryLinks({ current }: { current: "overview" | "after-event" | "monthly" }) {
+function StoryLinks({ current }: { current: "overview" | "after-event" | "monthly" | "scheduled" }) {
   return (
     <div className="flex flex-wrap gap-2">
       <Button asChild variant={current === "overview" ? "default" : "outline"} size="sm">
@@ -37,6 +38,7 @@ function StoryLinks({ current }: { current: "overview" | "after-event" | "monthl
       <Button asChild variant={current === "after-event" ? "default" : "outline"} size="sm">
         <a href={optionAStory} target="_top">Option A · After event</a>
       </Button>
+      <Button asChild variant={current === "scheduled" ? "default" : "outline"} size="sm"><a href={optionCStory} target="_top">Option C · Scheduled</a></Button>
       <Button asChild variant={current === "monthly" ? "default" : "outline"} size="sm">
         <a href={optionBStory} target="_top">Option B · Monthly</a>
       </Button>
@@ -50,7 +52,7 @@ function PageHeader({
   title,
   description,
 }: {
-  current: "overview" | "after-event" | "monthly";
+  current: "overview" | "after-event" | "monthly" | "scheduled";
   eyebrow: string;
   title: string;
   description: string;
@@ -62,7 +64,7 @@ function PageHeader({
           <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning-foreground">
             Proposal · not approved
           </Badge>
-          <span className="text-xs font-medium text-muted-foreground">PO decision pack · 21 Sep 2026</span>
+          <span className="text-xs font-medium text-muted-foreground">PO decision pack · updated 14 Oct 2026</span>
         </div>
         <p className="text-sm font-semibold text-primary">{eyebrow}</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight text-foreground">{title}</h1>
@@ -143,6 +145,7 @@ const optionCards = [
     tradeoffs: ["Requires a payout ledger", "Refund and negative-balance risk", "Final commission must be recalculated"],
     href: optionBStory,
   },
+  { label: "Option C", title: "Scheduled full payouts after fees", badge: "Runlah-inspired · Draft", description: "Pay the collected balance monthly on day 7 or 22, deducting outstanding per-person fees first. ฿15 per participant, minimum 500; no reserve or advance cap in this demo.", strengths: ["Predictable monthly payout date", "Full remaining balance reaches the organizer", "Visible minimum fee and carry-forward"], tradeoffs: ["Refunds after payout can require repayment", "Fee counting and calendar assumptions need confirmation", "Fee model differs from A/B"], href: optionCStory },
 ];
 
 export function PayoutDecisionOverview() {
@@ -153,14 +156,14 @@ export function PayoutDecisionOverview() {
           current="overview"
           eyebrow="Admin · Platform Finance"
           title="Organizer payout workflow decision"
-          description="Two reviewable directions for the PO. Both keep the current fee model, bank account, and Admin confirmation pattern; neither changes production until one option is approved."
+          description="Three reviewable payout workflows. A/B use MyTrails fees; C demonstrates a separate Runlah-inspired fee model. All are experiments awaiting a policy decision."
         />
 
         <section className="rounded-xl border border-success/30 bg-success/10 p-5">
           <div className="flex gap-3">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
             <div>
-              <p className="font-semibold text-foreground">Recommendation: launch Option A, design Option B as a controlled advance program</p>
+              <p className="font-semibold text-foreground">Earlier A/B recommendation · not a selected policy</p>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
                 Event payouts carry cancellation, refund, dispute, and final-fee risk. Start every organizer on one payout after the event and hold period. Add monthly payouts only for verified organizers, retain a configurable reserve, cap advances, and always run a final post-event settlement.
               </p>
@@ -171,9 +174,9 @@ export function PayoutDecisionOverview() {
         <section>
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Choose a direction</p>
-            <h2 className="mt-1 text-2xl font-bold">Two separate workflows</h2>
+            <h2 className="mt-1 text-2xl font-bold">Three separate workflows</h2>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-3">
             {optionCards.map((option) => (
               <Card key={option.label} className="flex flex-col">
                 <CardHeader>
@@ -210,6 +213,11 @@ export function PayoutDecisionOverview() {
           </div>
         </section>
 
+        <Card><CardHeader><CardTitle>Compare timing and charges separately</CardTitle></CardHeader><CardContent><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-3">Policy</th><th className="p-3">Payout timing</th><th className="p-3">Fees</th><th className="p-3">Held funds / closing</th></tr></thead><tbody>{[
+          ["A", "After event and hold", "MyTrails service fee + commission", "Final settlement"],
+          ["B", "Monthly advances", "MyTrails service fee + commission", "Reserve / cap and final true-up"],
+          ["C", "Monthly: 7th or 22nd", "฿15/person, minimum 500", "Full balance after fees; ledger closing"],
+        ].map(row=><tr key={row[0]} className="border-t border-border">{row.map((cell,i)=><td key={i} className="p-3">{cell}</td>)}</tr>)}</tbody></table></div></CardContent></Card>
         <section className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
           <Card>
             <CardHeader>
@@ -554,7 +562,7 @@ export function PayoutMonthlyOption() {
           </div>
         </section>
 
-        <section className="grid gap-5 lg:grid-cols-2">
+        <section className="grid gap-5 lg:grid-cols-3">
           <Card>
             <CardHeader><CardTitle className="text-lg">Difference from production</CardTitle></CardHeader>
             <CardContent>

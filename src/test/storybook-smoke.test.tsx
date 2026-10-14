@@ -10,6 +10,7 @@ import * as administrationStories from "@/stories/admin-administration.stories";
 import * as approvalStories from "@/stories/organizer-approval-outcomes.stories";
 import * as registerStories from "@/stories/runner-register.stories";
 import * as payoutOptionStories from "@/stories/payout-workflow-options.stories";
+import * as scheduledStories from "@/stories/payout-scheduled.stories";
 
 // Smoke test: stories render through the .storybook/preview decorator chain
 // (QueryClient → Tooltip → Auth → Language → MemoryRouter) without throwing.
@@ -35,6 +36,17 @@ beforeAll(() => {
 });
 
 describe("storybook portable stories", () => {
+  it("renders pinned scheduled payout experiments without shared persistence", () => {
+    localStorage.setItem("mytrails-payout-workflow-demo-v6", "A/B untouched");
+    const stories = composeStories(scheduledStories);
+    for (const Story of Object.values(stories)) {
+      const { unmount } = render(<Story />);
+      expect(document.body.textContent).not.toBe("");
+      unmount();
+    }
+    expect(localStorage.getItem("mytrails-payout-workflow-demo-v6")).toBe("A/B untouched");
+    localStorage.removeItem("mytrails-payout-workflow-demo-v6");
+  });
   it("renders Get Started stories", () => {
     const stories = composeStories(getStartedStories);
     for (const Story of Object.values(stories)) {
