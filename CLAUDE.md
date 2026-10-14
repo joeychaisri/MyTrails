@@ -92,6 +92,7 @@ doesn't have).
   true-up, including transfer evidence, organizer statements, and overpayment recovery;
   external events such as hold or cycle-cutoff completion remain explicitly separated
   as demo controls.
+- **Option C scheduled payout preview** uses `workflow=scheduled&event=<c-event-id>&cycle=<c-cycle-id>`, a separate `src/lib/payout-scheduled/` ledger and `src/views/admin/payout-scheduled/` UI. Browser state is isolated under `mytrails-payout-scheduled-demo-v1`; resets preserve A/B data. Fee is ฿15 per ever-paid registration, minimum 500; fee carry-forward, counting basis, month-end/holiday treatment and refund recovery are labelled demo assumptions from the Runlah interview, not confirmed competitor rules. Cycle receipts use immutable snapshots; post-cutoff refunds can reduce an untransferred payout through a disclosed adjustment. Zero-payout and recovery cycles have explicit completion/closing paths. Storybook pins C states under `Experiments (not for build)/Option C · Scheduled Payouts`.
 - MDX docs pages: use **HTML `<table>`**, not GFM markdown tables (Storybook MDX won't render pipe tables).
 
 ## Route Structure
@@ -266,6 +267,13 @@ runner login; lookup by email + code at `/registration/lookup`.
 Admin can override **both** per event in the review page (`serviceFeeOverride`, `eventCommissionOverride`); unset means follow the platform setting. Total = service fee + event commission, deducted at payout. The **wizard estimates** on planned capacity; the **payout** (Admin → Financials queue) computes on **actual `sold`**. Payout lifecycle: `held` → `payable` → `paid`.
 
 Both settings live in the single `platform_settings` row (`service_fee`, `commission_brackets` jsonb), so every settings edit pushes the whole object.
+
+## Competitor research — registration fees & organizer payouts
+
+- **Runlah interview notes (14 Oct 2026):** `/home/joey/file/clients/odds/2026-10-05-mytrails-competitor-mystery-shop/runlah-registration-payout-2026-10-14.md` — Joey's account of his conversation with Runlah, saved as a separate reference. Read this file before comparing payout policies or answering how Runlah pays organizers.
+- Reported terms: ฿15 per person with a **500-person minimum, not a cap**; monthly payout on the agreed 7th or 22nd, with registration-service fees deducted from the first payout. The note preserves the reported cutoff dates and separates unconfirmed details from reported terms.
+- Fee carry-forward when the first payout is insufficient is **Joey's assumption, not a confirmed Runlah policy**. Handling later registrations, refunds, calendar exceptions and final settlement also needs follow-up. These notes do not approve changes to MyTrails' fee model or payout workflow.
+- **Option C planning (14 Oct 2026):** [design and demo assumptions](docs/superpowers/specs/2026-10-14-payout-option-c-design.md) + [implementation plan](docs/superpowers/plans/2026-10-14-payout-option-c.md). Joey requested a plan to add a separate scheduled-full-payout demo alongside A/B. C is implemented as a browser-only Draft experiment; UX sign-off and a production payout-policy decision remain pending. Read both documents before executing; the plan includes source-evidence limits, fee carry-forward, zero-payout cycles and event closure.
 
 ## Adding a New Event Page
 
