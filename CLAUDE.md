@@ -291,3 +291,13 @@ Verification: 214 tests passed, typecheck passed, desktop/mobile walkthrough pas
 ## Client-facing Option C walkthrough — 20 Oct 2026
 
 `https://joey.theingress.co/mytrails-payout/` is a separate static Thai walkthrough for prospective organizer clients. Source, screenshot-capture script, and deployment notes are in `/home/joey/mytrails-payout-tour/README.md`; Caddy serves only its versioned `public` release. The 10-step tour uses synthetic pinned Storybook screenshots. It distinguishes existing organizer prototype screens from the browser-only Option C finance experiment and labels Runlah interview terms versus unconfirmed demo assumptions. It does not activate payouts or change this app, Supabase, Storybook, or the payout policy. Keep those labels intact when editing the tour.
+
+## Monthly payouts — default Admin Financials (29 Oct 2026)
+
+Joey's client chose the scheduled-payout model (formerly "Option C") as the main model. `/organizer/admin?page=financials` now opens **Payouts** (`src/views/admin/payouts/`): Payout Queue (holding-account card per payout run, bulk approve, bank file, record transfers), Payout Cycle detail (`&view=/event/<id>/<cycle>`), Exceptions, Statements (Thai ⓘ row help), Event Closing, plus a Status guide sheet. Navigation lives in the `view` query param; the sidebar shows the four sub-pages under Financials.
+
+- **Admin scope only, mock data:** the payout ledger is browser-only (`localStorage` key `mytrails-payouts-v1`, seed `payouts/seed.ts`, fixed demo date 7 Nov 2026) and does not read or write Supabase. Organizer/Runner sides and the fee model elsewhere (service fee + commission brackets in Wizard/Settings) are unchanged for now.
+- **Policy shown:** fixed payout day 7th (cutoff month-end) or 22nd (cutoff 15th), no weekend/holiday shift; ฿15 per paid runner, minimum 500, unpaid fee carries forward; gateway fee 3.65% (illustrative) shown as the organizer's cost; one admin approves and records (`reduceScheduledEvent(..., { singleAdmin: true })`).
+- **Previous models** (A/B chooser, Option C draft, current data-backed payouts) stay reachable via `?page=financials&workflow=legacy` or the "Previous payout models" button.
+- Standalone client demo of the same screens: `~/mytrails-option-c-demo` → https://joey.theingress.co/mytrails-option-c/ (rehearsal script `/rehearsal.html`).
+- Deploy 29 Oct 2026: dist backup `~/backups/mytrails-payouts-20261029T104450Z/dist-before`.
