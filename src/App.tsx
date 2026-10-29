@@ -74,7 +74,7 @@ const App = () => (
                 <Route path="/organizer/events/new" element={<ProtectedRoute><EventWizard /></ProtectedRoute>} />
                 <Route path="/organizer/events/:id/edit" element={<ProtectedRoute><EventWizard /></ProtectedRoute>} />
                 <Route path="/organizer/events/:id/:section" element={<ProtectedRoute><EventManagerHub /></ProtectedRoute>} />
-                <Route path="/organizer/events/:id" element={<Navigate to="overview" replace />} />
+                <Route path="/organizer/events/:id" element={<Navigate to="overview3" replace />} />
                 <Route path="/organizer/admin" element={<ProtectedRoute allowedRole="admin"><AdminDashboard /></ProtectedRoute>} />
                 <Route path="/organizer/admin/review/:id" element={<ProtectedRoute allowedRole="admin"><AdminEventReview /></ProtectedRoute>} />
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -188,6 +188,9 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
   );
 
   const [activeCategory, setActiveCategory] = useState(initialScenario?.activeCategory ?? 0);
+  // Mock GPX attachment per race (prototype only: keeps the file name, not the route).
+  const [gpxFiles, setGpxFiles] = useState<Record<string, string>>({});
+  const gpxInputRef = useRef<HTMLInputElement>(null);
   const [langTab, setLangTab] = useState(initialScenario?.langTab ?? "en");
 
   const addCategory = () => {
@@ -679,13 +682,49 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
                 {/* GPX Upload */}
                 <div className="space-y-2">
                   <Label>GPX Route File</Label>
-                  <div className="flex items-center gap-4">
-                    <Button variant="outline">
-                      <Upload className="mr-2 h-4 w-4" />
-                      Upload GPX
-                    </Button>
-                    <span className="text-sm text-muted-foreground">No file selected</span>
-                  </div>
+                  <input
+                    ref={gpxInputRef}
+                    type="file"
+                    accept=".gpx"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      const catId = categories[activeCategory].id;
+                      if (file) setGpxFiles((prev) => ({ ...prev, [catId]: file.name }));
+                      e.target.value = "";
+                    }}
+                  />
+                  {gpxFiles[categories[activeCategory].id] ? (
+                    <div className="flex items-center gap-4">
+                      <span className="text-sm font-medium text-foreground">{gpxFiles[categories[activeCategory].id]}</span>
+                      <Button variant="outline" size="sm" onClick={() => gpxInputRef.current?.click()}>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Replace
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() =>
+                          setGpxFiles((prev) => {
+                            const next = { ...prev };
+                            delete next[categories[activeCategory].id];
+                            return next;
+                          })
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-4">
+                      <Button variant="outline" onClick={() => gpxInputRef.current?.click()}>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Upload GPX
+                      </Button>
+                      <span className="text-sm text-muted-foreground">No file selected</span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

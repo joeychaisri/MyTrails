@@ -23,7 +23,7 @@ import EventActionDialog, { EventActionMode } from "@/components/event/EventActi
 import DateRangeFilter, { DateFilterOption } from "@/components/DateRangeFilter";
 import { Event, UserProfile, PaymentInfo } from "@/data/mockData";
 import { useEventsStore } from "@/contexts/EventsContext";
-import { useNotifications } from "@/hooks/data/useNotifications";
+import { useNotifications, type Notification } from "@/hooks/data/useNotifications";
 import { useOrganizerProfile } from "@/hooks/data/useOrganizerProfile";
 import { useToast } from "@/hooks/use-toast";
 
@@ -47,10 +47,20 @@ const DashboardView = ({
   const navigate = useNavigate();
   const { logout, organizerId } = useAuth();
   const onLogout = () => { logout(); navigate("/organizer/login"); };
-  const onSelectEvent = (event: Event) => navigate(`/organizer/events/${event.id}/overview`);
+  const onSelectEvent = (event: Event) => navigate(`/organizer/events/${event.id}/overview3`);
   const onCreateEvent = () => navigate("/organizer/events/new");
   const onEditEvent = (event: Event) => navigate(`/organizer/events/${event.id}/edit`);
   const onPreviewEvent = (event: Event) => navigate(`/events/${event.id}/preview`);
+  // Each notification opens the place where the organizer acts on it.
+  const onOpenNotification = (n: Notification) => {
+    if (n.kind === "event_submitted") return setActiveTab("review");
+    if (!n.eventId) return;
+    const base = `/organizer/events/${n.eventId}`;
+    if (n.kind === "event_rejected") return navigate(`${base}/edit`);
+    if (n.kind === "event_scheduled") return navigate(`${base}/overview3`);
+    if (n.kind === "registration_confirmed") return navigate(`${base}/participants`);
+    navigate(`${base}/orders`); // payout_payable, payout_paid, slip_pending
+  };
   const { data: organizerAccount } = useOrganizerProfile();
   const store = useEventsStore();
   // Scope the dashboard to the logged-in organizer's own events. Falls back to the
@@ -164,7 +174,7 @@ const DashboardView = ({
                   </DropdownMenuItem>
                 ) : (
                   notifications.map((n) => (
-                    <DropdownMenuItem key={n.id} className="flex flex-col items-start gap-0.5">
+                    <DropdownMenuItem key={n.id} className="flex flex-col items-start gap-0.5" onClick={() => onOpenNotification(n)}>
                       <span className="text-sm font-medium text-foreground">{n.title}</span>
                       <span className="w-full truncate text-xs text-muted-foreground">{n.body}</span>
                     </DropdownMenuItem>

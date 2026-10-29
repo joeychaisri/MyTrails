@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Logo from "@/components/Logo";
 import heroImage from "@/assets/hero-trail.webp";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,7 +18,6 @@ const AuthView = ({ initialLoading = false }: AuthViewProps = {}) => {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [signupNotice, setSignupNotice] = useState<string | null>(null);
   const { login, loginWithPassword } = useAuth();
   const navigate = useNavigate();
 
@@ -45,18 +43,6 @@ const AuthView = ({ initialLoading = false }: AuthViewProps = {}) => {
     }, 800);
   };
 
-  // Supabase mode: self-signup is intentionally closed (organizer accounts are
-  // provisioned by the platform admin — invite model); mock keeps the demo login.
-  const handleSignup = (e: React.FormEvent) => {
-    if (dataSource === "supabase") {
-      e.preventDefault();
-      setSignupNotice(
-        "New organizer accounts are provisioned by the platform admin. Contact MyTrails to get your organization onboarded."
-      );
-      return;
-    }
-    handleSubmit(e);
-  };
 
   return (
     <div className="flex min-h-screen">
@@ -91,101 +77,50 @@ const AuthView = ({ initialLoading = false }: AuthViewProps = {}) => {
             </p>
           </div>
 
-          <Tabs defaultValue="login" className="w-full">
-            <TabsList className="mb-6 grid w-full grid-cols-2">
-              <TabsTrigger value="login">Log In</TabsTrigger>
-              <TabsTrigger value="signup">Sign Up</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="login">
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="login-email">Email</Label>
-                  <Input
-                    id="login-email"
-                    type="email"
-                    placeholder="organizer@example.com"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="login-password">Password</Label>
-                  <Input
-                    id="login-password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Signing in..." : "Log In"}
-                </Button>
-                {loginError && (
-                  <p className="text-center text-sm text-destructive">{loginError}</p>
-                )}
-                <p className="text-center text-sm text-muted-foreground">
-                  <a href="#" className="hover:text-primary">
-                    Forgot your password?
-                  </a>
-                </p>
-              </form>
-            </TabsContent>
-
-            <TabsContent value="signup">
-              <form onSubmit={handleSignup} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="org-name">Organization Name</Label>
-                  <Input
-                    id="org-name"
-                    placeholder="Trail Events Co."
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-email">Email</Label>
-                  <Input
-                    id="signup-email"
-                    type="email"
-                    placeholder="organizer@example.com"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-password">Password</Label>
-                  <Input
-                    id="signup-password"
-                    type="password"
-                    placeholder="••••••••"
-                    required
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Creating account..." : "Create Account"}
-                </Button>
-                {signupNotice && (
-                  <p className="text-center text-sm text-muted-foreground">{signupNotice}</p>
-                )}
-                <p className="text-center text-sm text-muted-foreground">
-                  By signing up, you agree to our{" "}
-                  <a href="#" className="hover:text-primary underline">
-                    Terms of Service
-                  </a>
-                </p>
-              </form>
-            </TabsContent>
-          </Tabs>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="login-email">Email</Label>
+              <Input
+                id="login-email"
+                type="email"
+                placeholder="organizer@example.com"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="login-password">Password</Label>
+              <Input
+                id="login-password"
+                type="password"
+                placeholder="••••••••"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isLoading}
+            >
+              {isLoading ? "Signing in..." : "Log In"}
+            </Button>
+            {loginError && (
+              <p className="text-center text-sm text-destructive">{loginError}</p>
+            )}
+            <p className="text-center text-sm text-muted-foreground">
+              <a href="#" className="hover:text-primary">
+                Forgot your password?
+              </a>
+            </p>
+          </form>
+          <p className="mt-8 border-t border-border pt-6 text-center text-sm text-muted-foreground">
+            New organizer? MyTrails sets up organizer accounts for you.
+            <br />
+            Contact MyTrails to get your organization onboarded.
+          </p>
         </div>
       </div>
     </div>

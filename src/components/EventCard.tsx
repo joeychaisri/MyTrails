@@ -22,13 +22,17 @@ interface EventCardProps {
 
 const EventCard = ({ event, onEdit, onPreview, onManage, onDelete }: EventCardProps) => {
   const progressPercent = event.capacity > 0 ? (event.sold / event.capacity) * 100 : 0;
+  // Approved events open the Event Manager (day-to-day operations); events still
+  // being prepared or fixed open the wizard. Both remain available in the ⋯ menu.
+  const isApproved = event.status === "live" || event.status === "scheduled";
+  const onOpen = () => (isApproved ? onManage(event) : onEdit(event));
 
   return (
     <div className="group overflow-hidden rounded-xl border border-border bg-card shadow-card transition-all hover:shadow-elevated">
       {/* Thumbnail */}
       <div
         className="relative h-40 cursor-pointer overflow-hidden bg-muted"
-        onClick={() => onEdit(event)}
+        onClick={onOpen}
       >
         <img
           src={event.coverImage || heroImage}
@@ -49,7 +53,7 @@ const EventCard = ({ event, onEdit, onPreview, onManage, onDelete }: EventCardPr
         <div className="mb-3 flex items-start justify-between">
           <h3
             className="cursor-pointer text-lg font-semibold text-card-foreground hover:text-primary"
-            onClick={() => onEdit(event)}
+            onClick={onOpen}
           >
             {event.title}
           </h3>

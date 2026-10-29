@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,17 +14,18 @@ import {
 import {
   ArrowLeft,
   BarChart3,
-  Activity,
   DollarSign,
   Users,
   Tag,
   Megaphone,
-  Settings,
+  Pencil,
   Send,
   Hash,
   Receipt,
   Sparkles,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
 import Logo from "@/components/Logo";
 import OrderTwoView from "@/views/OrderTwoView";
 import StatusBadge from "@/components/StatusBadge";
@@ -35,17 +36,16 @@ import { useOrders } from "@/hooks/data/useOrders";
 import { useParticipants } from "@/hooks/data/useParticipants";
 import { useDiscountCodes } from "@/hooks/data/useDiscountCodes";
 import { useEventStats } from "@/hooks/data/useEventStats";
-import OverviewSection, { useOverviewSectionState } from "./event-manager/OverviewSection";
+import { useOverviewSectionState } from "./event-manager/OverviewSection";
 import OverviewNewSection from "./event-manager/OverviewNewSection";
 import OrdersSection, { useOrdersSectionState } from "./event-manager/OrdersSection";
 import BibSection, { useBibSectionState } from "./event-manager/BibSection";
 import ParticipantsSection, { useParticipantsSectionState } from "./event-manager/ParticipantsSection";
 import PromotionsSection, { usePromotionsSectionState } from "./event-manager/PromotionsSection";
 
-type HubSection = "overview2" | "overview3" | "orders" | "orders2" | "participants" | "bib" | "promotions" | "broadcast" | "settings";
+type HubSection = "overview3" | "orders" | "orders2" | "participants" | "bib" | "promotions" | "broadcast";
 
 const sidebarItems: { id: HubSection; label: string; icon: typeof BarChart3 }[] = [
-  { id: "overview2", label: "Race Operations (Obsolete)", icon: Activity },
   { id: "overview3", label: "Race Operations (New)", icon: Sparkles },
   { id: "orders", label: "Orders (Finance)", icon: DollarSign },
   { id: "orders2", label: "Order (Direction 2)", icon: Receipt },
@@ -53,7 +53,6 @@ const sidebarItems: { id: HubSection; label: string; icon: typeof BarChart3 }[] 
   { id: "bib", label: "BIB Assignment", icon: Hash },
   { id: "promotions", label: "Promotions", icon: Tag },
   { id: "broadcast", label: "Broadcast", icon: Megaphone },
-  { id: "settings", label: "Settings", icon: Settings },
 ];
 
 const COLORS = ["#E85D04", "#F97316", "#FB923C", "#34D399", "#6EE7B7"];
@@ -62,9 +61,13 @@ const COLORS = ["#E85D04", "#F97316", "#FB923C", "#34D399", "#6EE7B7"];
 // render before the event exists. Hooks live in HubBody so the early return
 // here never changes hook order.
 const EventManagerHub = () => {
-  const { id } = useParams<{ id: string; section: string }>();
+  const { id, section } = useParams<{ id: string; section: string }>();
   const { data: maybeEvent } = useEvent(id);
   const { hydrated } = useEventsStore();
+  // Unknown or retired sections (e.g. "overview", the obsolete "overview2") land on Race Operations.
+  if (!sidebarItems.some((item) => item.id === section)) {
+    return <Navigate to={`/organizer/events/${id}/overview3`} replace />;
+  }
   if (!maybeEvent) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -80,7 +83,7 @@ const HubBody = () => {
   const navigate = useNavigate();
   const { data: maybeEvent } = useEvent(id);
   const event = maybeEvent!;
-  const activeSection = ((section ?? "overview2") as HubSection);
+  const activeSection = section as HubSection;
   const onBack = () => navigate("/organizer/dashboard");
   const onEditWizard = () => navigate(`/organizer/events/${id}/edit`);
 
@@ -127,19 +130,29 @@ const HubBody = () => {
   const participantsState = useParticipantsSectionState();
   const bibState = useBibSectionState();
   const promotionsState = usePromotionsSectionState();
+  const { toast } = useToast();
+
+  // Broadcast (mock send): confirm the audience first, then report what was sent.
+  const [bcGroup, setBcGroup] = useState("all");
+  const [bcSubject, setBcSubject] = useState("");
+  const [bcMessage, setBcMessage] = useState("");
+  const [bcChannel, setBcChannel] = useState<"email" | "sms" | null>(null);
+  const bcGroupLabel: Record<string, string> = { all: "All Participants", "100k": "100K Ultra Runners", "50k": "50K Trail Runners" };
+  const bcRecipients = participants.filter((p) => {
+    if (bcGroup === "all") return true;
+    const race = String(p.category ?? p.distance).toLowerCase();
+    return race.includes(bcGroup === "100k" ? "100" : "50");
+  }).length;
+  const sendBroadcast = () => {
+    const channel = bcChannel === "sms" ? "SMS" : "Email";
+    toast({ title: `${channel} sent`, description: `Sent to ${bcRecipients} runners · ${bcGroupLabel[bcGroup]}` });
+    setBcChannel(null);
+    setBcSubject("");
+    setBcMessage("");
+  };
 
   const renderContent = () => {
     switch (activeSection) {
-      case "overview2":
-        return (
-          <OverviewSection
-            event={event!}
-            participants={participants}
-            stats={stats}
-            state={overviewState}
-          />
-        );
-
       case "overview3":
         return (
           <OverviewNewSection
@@ -207,7 +220,7 @@ const HubBody = () => {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Recipient Group</Label>
-                  <Select defaultValue="all">
+                  <Select value={bcGroup} onValueChange={setBcGroup}>
                     <SelectTrigger className="bg-background">
                       <SelectValue />
                     </SelectTrigger>
@@ -220,43 +233,46 @@ const HubBody = () => {
                 </div>
                 <div className="space-y-2">
                   <Label>Subject</Label>
-                  <Input placeholder="Important Race Day Information" />
+                  <Input placeholder="Important Race Day Information" value={bcSubject} onChange={(e) => setBcSubject(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label>Message</Label>
                   <Textarea
                     placeholder="Write your message here..."
                     rows={6}
+                    value={bcMessage}
+                    onChange={(e) => setBcMessage(e.target.value)}
                   />
                 </div>
                 <div className="flex gap-3">
-                  <Button className="flex-1">
+                  <Button className="flex-1" disabled={!bcMessage.trim()} onClick={() => setBcChannel("email")}>
                     <Send className="mr-2 h-4 w-4" />
                     Send Email
                   </Button>
-                  <Button variant="outline" className="flex-1">
+                  <Button variant="outline" className="flex-1" disabled={!bcMessage.trim()} onClick={() => setBcChannel("sms")}>
                     <Send className="mr-2 h-4 w-4" />
                     Send SMS
                   </Button>
                 </div>
               </div>
             </div>
-          </div>
-        );
 
-      case "settings":
-        return (
-          <div className="space-y-6">
-            <h3 className="text-lg font-semibold text-foreground">Event Settings</h3>
-            <div className="max-w-md">
-              <Button onClick={onEditWizard} className="w-full">
-                <Settings className="mr-2 h-4 w-4" />
-                Open Event Wizard
-              </Button>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Edit event details, race categories, and tickets in the full wizard.
-              </p>
-            </div>
+            <Dialog open={!!bcChannel} onOpenChange={(open) => { if (!open) setBcChannel(null); }}>
+              <DialogContent className="max-w-sm">
+                <DialogHeader><DialogTitle>Send {bcChannel === "sms" ? "SMS" : "email"} to {bcRecipients} runners?</DialogTitle></DialogHeader>
+                <p className="pt-2 text-sm text-muted-foreground">
+                  Recipients: <span className="font-medium text-foreground">{bcGroupLabel[bcGroup]}</span>
+                  {bcChannel === "email" && bcSubject.trim() && (
+                    <> · Subject: <span className="font-medium text-foreground">{bcSubject}</span></>
+                  )}
+                  . Messages can't be recalled once sent.
+                </p>
+                <div className="flex gap-2 pt-2">
+                  <Button variant="outline" className="flex-1" onClick={() => setBcChannel(null)}>Cancel</Button>
+                  <Button className="flex-1" onClick={sendBroadcast}>Send now</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
         );
 
@@ -283,6 +299,10 @@ const HubBody = () => {
           <div className="flex items-center gap-3">
             <h1 className="text-lg font-semibold text-foreground">{event.title}</h1>
             <StatusBadge status={event.status} />
+            <Button variant="outline" size="sm" onClick={onEditWizard}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit event
+            </Button>
           </div>
         </div>
       </header>

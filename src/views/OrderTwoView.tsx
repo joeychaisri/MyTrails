@@ -33,31 +33,31 @@ import { calculateDistanceChange, CATEGORY_PRICES } from "@/lib/distanceChangePo
 
 const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   submitted: "Submitted",
-  complete_stripe_wait_receipt: "Complete Stripe · รอใบรับมัดจำ",
-  complete_wait_receipt: "Complete · รอใบรับมัดจำ",
-  complete_receipt_issued: "Complete · เปิดใบรับมัดจำแล้ว",
-  complete_name_change_new: "Complete เปลี่ยนชื่อ · ใบรับมัดจำแล้ว (คนใหม่)",
-  name_change_receipt_issued: "เปลี่ยนชื่อ · เปิดใบรับมัดจำแล้ว (คนเก่า)",
-  complete_stripe_wait_trc: "Complete Stripe · รอออก TRC",
-  complete_wait_trc: "Complete · รอออก TRC",
-  complete_trc_issued: "Complete · ออก TRC แล้ว",
+  complete_stripe_wait_receipt: "Complete Stripe · Awaiting deposit receipt",
+  complete_wait_receipt: "Complete · Awaiting deposit receipt",
+  complete_receipt_issued: "Complete · Deposit receipt issued",
+  complete_name_change_new: "Complete name change · Receipt issued (new runner)",
+  name_change_receipt_issued: "Name change · Receipt issued (previous runner)",
+  complete_stripe_wait_trc: "Complete Stripe · Awaiting TRC",
+  complete_wait_trc: "Complete · Awaiting TRC",
+  complete_trc_issued: "Complete · TRC issued",
   complete_sponsor: "Complete Sponsor",
   complete_vip: "Complete VIP",
-  issue_cash: "มีปัญหา · เงินสด",
-  pending_cash: "รอตรวจ · เงินสด",
+  issue_cash: "Issue · Cash",
+  pending_cash: "Pending · Cash",
   refunded: "Refunded",
-  refunded_receipt_issued: "Refunded · เปิดใบรับมัดจำแล้ว",
+  refunded_receipt_issued: "Refunded · Receipt issued",
   complete_wns: "Complete Will not Start",
-  complete_wns_receipt: "Complete WNS · เปิดใบรับมัดจำแล้ว",
-  complete_wait_crn: "Complete · รอออก CrN",
-  complete_crn_issued: "Complete · ออก CrN แล้ว",
-  issue_refund: "มีปัญหา · คืนเงิน",
-  pending_refund: "รอคืนเงิน",
-  edit_trc: "แก้ไข TRC",
-  pending_slip: "รอตรวจสลิป · PromptPay",
-  issue_payment_failed: "มีปัญหา · ชำระเงินไม่สำเร็จ",
-  expired: "หมดเวลาชำระเงิน",
-  cancelled: "ยกเลิก",
+  complete_wns_receipt: "Complete WNS · Receipt issued",
+  complete_wait_crn: "Complete · Awaiting CrN",
+  complete_crn_issued: "Complete · CrN issued",
+  issue_refund: "Issue · Refund",
+  pending_refund: "Pending refund",
+  edit_trc: "Edit TRC",
+  pending_slip: "Awaiting slip review · PromptPay",
+  issue_payment_failed: "Issue · Payment failed",
+  expired: "Payment expired",
+  cancelled: "Cancelled",
 };
 
 const ORDER_STATUS_COLOR: Record<OrderStatus, string> = {
@@ -219,7 +219,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
         log: [...o.log, {
           timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
           type: "status_change" as const,
-          description: `สถานะเปลี่ยนเป็น: ${ORDER_STATUS_LABEL[newStatus]}`,
+          description: `Status changed to: ${ORDER_STATUS_LABEL[newStatus]}`,
         }],
       };
     }));
@@ -238,7 +238,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
         log: [...o.log, {
           timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
           type: "status_change" as const,
-          description: `สถานะเปลี่ยนเป็น: ${ORDER_STATUS_LABEL[newStatus]} (bulk)`,
+          description: `Status changed to: ${ORDER_STATUS_LABEL[newStatus]} (bulk)`,
         }],
       };
     }));
@@ -279,7 +279,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
       {/* Date Filter */}
       <div className="flex flex-wrap items-center gap-2">
         {(["all", "today", "7days", "month", "custom"] as const).map((val) => {
-          const labels = { all: "ทั้งหมด", today: "วันนี้", "7days": "7 วันล่าสุด", month: "เดือนนี้", custom: "กำหนดเอง" };
+          const labels = { all: "All time", today: "Today", "7days": "Last 7 days", month: "This month", custom: "Custom" };
           if (val === "custom") {
             return (
               <Popover key="custom" open={orderCustomPickerOpen} onOpenChange={setOrderCustomPickerOpen}>
@@ -419,7 +419,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
               log: [...prev.log, {
                 timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
                 type: "status_change" as const,
-                description: `สถานะเปลี่ยนเป็น: ${ORDER_STATUS_LABEL[status]}`,
+                description: `Status changed to: ${ORDER_STATUS_LABEL[status]}`,
               }],
             } : null);
           }}
@@ -438,7 +438,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
                 log: [...o.log, {
                   timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
                   type: "slip_uploaded" as const,
-                  description: "อัปโหลดสลิปโอนเงิน",
+                  description: "Transfer slip uploaded",
                 }],
               };
             }));
@@ -448,7 +448,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
               log: [...prev.log, {
                 timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
                 type: "slip_uploaded" as const,
-                description: "อัปโหลดสลิปโอนเงิน",
+                description: "Transfer slip uploaded",
               }],
             } : null);
           }}
@@ -475,7 +475,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
                 log: [...o.log, {
                   timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
                   type: "refund_request" as const,
-                  description: `ยื่นคำขอคืนเงิน ${fmt(refundAmount)} (${Math.round(rate * 100)}%) — วันที่ขอ ${format(requestDate, "dd/MM/yyyy")}`,
+                  description: `Refund requested ${fmt(refundAmount)} (${Math.round(rate * 100)}%) — requested ${format(requestDate, "dd/MM/yyyy")}`,
                   amount: -refundAmount,
                 }],
               };
@@ -495,8 +495,8 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
             setOrders((prev) => prev.map((o) => {
               if (o.id !== id) return o;
               const desc = result.type === "upgrade"
-                ? `เปลี่ยนระยะ ${o.category} → ${newCategory} (Upgrade, จ่ายเพิ่ม ${fmt(result.netAmount)})`
-                : `เปลี่ยนระยะ ${o.category} → ${newCategory} (Downgrade, คืน ${fmt(result.netAmount)})`;
+                ? `Distance change ${o.category} → ${newCategory} (upgrade, pays ${fmt(result.netAmount)} more)`
+                : `Distance change ${o.category} → ${newCategory} (downgrade, refund ${fmt(result.netAmount)})`;
               return {
                 ...o,
                 category: newCategory,
@@ -571,7 +571,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
                     {order.paymentMethod}
                   </span>
                   {order.paymentMethod === "Cash" && !order.slipUrl && (
-                    <span className="ml-1 inline-flex rounded-full bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">รอสลิป</span>
+                    <span className="ml-1 inline-flex rounded-full bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">Awaiting slip</span>
                   )}
                 </TableCell>
                 <TableCell className="text-sm">{fmt(order.amount)}</TableCell>
@@ -617,7 +617,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setDistanceChangeModalOrder(order)}>
                         <ArrowRightLeft className="mr-2 h-3.5 w-3.5" />
-                        เปลี่ยนแปลงระยะวิ่ง
+                        Change distance
                       </DropdownMenuItem>
                       <DropdownMenuItem>
                         <Receipt className="mr-2 h-3.5 w-3.5" />
@@ -636,12 +636,12 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
       {selectedOrderIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xl">
           <span className="text-sm font-medium text-foreground whitespace-nowrap">
-            เลือก {selectedOrderIds.size} orders
+            {selectedOrderIds.size} orders selected
           </span>
           <div className="h-4 w-px bg-border" />
           <Select onValueChange={(val) => bulkUpdateStatus(val as OrderStatus)}>
             <SelectTrigger className="h-8 w-[200px] bg-background text-xs">
-              <SelectValue placeholder="เปลี่ยนสถานะ..." />
+              <SelectValue placeholder="Change status..." />
             </SelectTrigger>
             <SelectContent className="bg-popover max-h-64 overflow-y-auto">
               {ALL_STATUSES.map((s) => (
@@ -654,7 +654,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
             </SelectContent>
           </Select>
           <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground hover:text-foreground" onClick={() => setSelectedOrderIds(new Set())}>
-            ยกเลิก
+            Cancel
           </Button>
         </div>
       )}
@@ -721,8 +721,8 @@ function OrderDetailModal({
         {/* Tabs */}
         <Tabs value={detailTab} onValueChange={(v) => setDetailTab(v as "info" | "log")} className="mt-2">
           <TabsList className="w-full grid grid-cols-2">
-            <TabsTrigger value="info">ข้อมูล</TabsTrigger>
-            <TabsTrigger value="log">ประวัติ ({order.log.length})</TabsTrigger>
+            <TabsTrigger value="info">Details</TabsTrigger>
+            <TabsTrigger value="log">History ({order.log.length})</TabsTrigger>
           </TabsList>
 
           {/* Tab: Info */}
@@ -730,7 +730,7 @@ function OrderDetailModal({
             {/* Buyer + Order Info */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">ผู้ซื้อ</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Buyer</p>
                 <div className="flex items-center gap-2 text-sm">
                   <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   <span className="font-medium">{order.buyerName}</span>
@@ -747,12 +747,12 @@ function OrderDetailModal({
                 )}
               </div>
               <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">รายละเอียดการสมัคร</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Registration</p>
                 <div className="flex items-center gap-2 text-sm">
                   <Hash className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   {linkedParticipant?.bibNo
                     ? <span className="font-mono font-medium">BIB #{linkedParticipant.bibNo}</span>
-                    : <span className="text-muted-foreground">ยังไม่มี BIB</span>}
+                    : <span className="text-muted-foreground">No BIB yet</span>}
                 </div>
                 <div className="flex items-center gap-2 text-sm">
                   <span className="text-xs">🏃</span>
@@ -773,7 +773,7 @@ function OrderDetailModal({
 
             {/* Payment */}
             <div className="rounded-lg border border-border bg-muted/30 p-4">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">การชำระเงิน</p>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment</p>
               <div className="flex items-center justify-between">
                 <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${PAYMENT_METHOD_COLOR[order.paymentMethod]}`}>
                   {order.paymentMethod}
@@ -783,7 +783,7 @@ function OrderDetailModal({
               {/* Cash Slip */}
               {order.paymentMethod === "Cash" && (
                 <div className="mt-3 space-y-2 border-t border-border pt-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">หลักฐานการโอนเงิน</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Transfer evidence</p>
                   {order.slipUrl ? (
                     <div className="flex items-center gap-2">
                       <a href={order.slipUrl} target="_blank" rel="noreferrer" className="text-xs text-primary underline truncate max-w-[200px]">
@@ -793,7 +793,7 @@ function OrderDetailModal({
                         variant="ghost" size="sm" className="h-6 text-xs text-muted-foreground"
                         onClick={() => { setSlipInput(""); onSlipUpload(order.id, ""); }}
                       >
-                        เปลี่ยน
+                        Replace
                       </Button>
                     </div>
                   ) : (
@@ -801,7 +801,7 @@ function OrderDetailModal({
                       <Input
                         value={slipInput}
                         onChange={(e) => setSlipInput(e.target.value)}
-                        placeholder="วาง URL สลิป..."
+                        placeholder="Paste slip URL..."
                         className="h-8 text-xs bg-background"
                       />
                       <Button
@@ -809,7 +809,7 @@ function OrderDetailModal({
                         disabled={!slipInput.trim()}
                         onClick={() => onSlipUpload(order.id, slipInput.trim())}
                       >
-                        แนบ
+                        Attach
                       </Button>
                     </div>
                   )}
@@ -819,7 +819,7 @@ function OrderDetailModal({
 
             {/* Status Change */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">เปลี่ยนสถานะ</Label>
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Change status</Label>
               <Select value={order.status} onValueChange={(val) => onStatusChange(order.id, val as OrderStatus)}>
                 <SelectTrigger className="bg-background">
                   <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${ORDER_STATUS_COLOR[order.status]}`}>
@@ -844,7 +844,7 @@ function OrderDetailModal({
               <Textarea
                 value={order.note}
                 onChange={(e) => onNoteChange(order.id, e.target.value)}
-                placeholder="เพิ่ม note สำหรับ order นี้..."
+                placeholder="Add a note for this order..."
                 rows={2}
                 className="bg-background text-sm"
               />
@@ -858,14 +858,14 @@ function OrderDetailModal({
               </Button>
               <Button variant="outline" size="sm" className="gap-2" onClick={() => onDistanceChange(order)}>
                 <ArrowRightLeft className="h-3.5 w-3.5" />
-                เปลี่ยนระยะวิ่ง
+                Change distance
               </Button>
               <Button variant="outline" size="sm" className="gap-2">
                 <Receipt className="h-3.5 w-3.5" />
                 Issue Tax Invoice
               </Button>
               <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={onClose}>
-                ปิด
+                Close
               </Button>
             </div>
           </TabsContent>
@@ -873,7 +873,7 @@ function OrderDetailModal({
           {/* Tab: Log */}
           <TabsContent value="log" className="mt-4">
             {order.log.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">ยังไม่มีประวัติ</p>
+              <p className="text-sm text-muted-foreground text-center py-8">No history yet</p>
             ) : (
               <div className="relative pl-6 space-y-4">
                 <div className="absolute left-2 top-2 bottom-2 w-px bg-border" />
@@ -929,7 +929,7 @@ function RefundCalculatorModal({ order, onClose, onConfirm, fmt }: RefundCalcula
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>คำขอคืนเงิน — {order.id}</DialogTitle>
+          <DialogTitle>Refund request — {order.id}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 mt-2">
           {/* Order summary */}
@@ -942,7 +942,7 @@ function RefundCalculatorModal({ order, onClose, onConfirm, fmt }: RefundCalcula
           {/* Request date picker */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              วันที่ลูกค้ายื่นคำขอ
+              Request date
             </Label>
             <Popover>
               <PopoverTrigger asChild>
@@ -963,27 +963,27 @@ function RefundCalculatorModal({ order, onClose, onConfirm, fmt }: RefundCalcula
 
           {/* Calculation breakdown */}
           <div className="rounded-lg border border-border bg-muted/10 p-3 space-y-2 text-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">การคำนวณ</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Calculation</p>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">ยอดที่ชำระจริง</span>
+              <span className="text-muted-foreground">Amount paid</span>
               <span>{fmt(order.amount)}</span>
             </div>
             <div className="flex justify-between text-destructive/80">
-              <span>หัก 5% ค่าธรรมเนียมระบบ</span>
+              <span>Less 5% platform fee</span>
               <span>-{fmt(calc.paymentFee)}</span>
             </div>
             {calc.processingFee > 0 && (
               <div className="flex justify-between text-destructive/80">
-                <span>หัก ค่าธรรมเนียมดำเนินการ</span>
+                <span>Less processing fee</span>
                 <span>-{fmt(calc.processingFee)}</span>
               </div>
             )}
             <div className="flex justify-between text-muted-foreground">
-              <span>อัตราคืนเงิน ({calc.canRefund ? `${Math.round(calc.refundRate * 100)}%` : "0%"})</span>
+              <span>Refund rate ({calc.canRefund ? `${Math.round(calc.refundRate * 100)}%` : "0%"})</span>
               <span>{calc.canRefund ? `× ${Math.round(calc.refundRate * 100)}%` : "—"}</span>
             </div>
             <div className="border-t border-border pt-2 flex justify-between font-semibold text-base">
-              <span>ยอดที่จะคืน</span>
+              <span>Refund amount</span>
               <span className={calc.canRefund ? "text-success" : "text-destructive"}>
                 {fmt(calc.refundAmount)}
               </span>
@@ -993,28 +993,28 @@ function RefundCalculatorModal({ order, onClose, onConfirm, fmt }: RefundCalcula
           {/* Period indicator */}
           {calc.canRefund && calc.period ? (
             <div className="rounded-lg bg-success/5 border border-success/20 px-3 py-2 text-xs space-y-0.5">
-              <p className="text-success font-medium">ช่วงเวลานี้: {calc.period.label}</p>
+              <p className="text-success font-medium">Current period: {calc.period.label}</p>
               {nextPeriod && (
                 <p className="text-muted-foreground">
-                  Deadline ถัดไป: {format(nextPeriod.from, "d MMM yyyy")} → ลดเหลือ {Math.round(nextPeriod.rate * 100)}%
+                  Next deadline: {format(nextPeriod.from, "d MMM yyyy")} → drops to {Math.round(nextPeriod.rate * 100)}%
                 </p>
               )}
             </div>
           ) : (
             <div className="rounded-lg bg-destructive/5 border border-destructive/20 px-3 py-2 text-xs text-destructive">
-              ไม่สามารถคืนเงินได้ในช่วงเวลานี้ตามนโยบาย
+              No refund is allowed in this period under the policy
             </div>
           )}
 
           {/* Actions */}
           <div className="flex gap-2 pt-1">
-            <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
             <Button
               className="flex-1"
               disabled={!calc.canRefund || calc.refundAmount <= 0}
               onClick={() => onConfirm(order.id, calc.refundAmount, requestDate, calc.refundRate)}
             >
-              ยืนยัน → pending_refund
+              Confirm → pending refund
             </Button>
           </div>
         </div>
@@ -1040,21 +1040,21 @@ function DistanceChangeModal({ order, onClose, onConfirm, fmt }: DistanceChangeM
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>เปลี่ยนแปลงระยะวิ่ง — {order.id}</DialogTitle>
+          <DialogTitle>Change distance — {order.id}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 mt-2">
           {/* Current */}
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
-            <p className="text-xs text-muted-foreground mb-1">ระยะปัจจุบัน</p>
+            <p className="text-xs text-muted-foreground mb-1">Current distance</p>
             <p className="font-medium">{order.category} — {fmt(CATEGORY_PRICES[order.category] ?? 0)}</p>
           </div>
 
           {/* New Category */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">เปลี่ยนเป็น</Label>
+            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Change to</Label>
             <Select value={newCategory} onValueChange={setNewCategory}>
               <SelectTrigger className="bg-background">
-                <SelectValue placeholder="เลือกระยะใหม่..." />
+                <SelectValue placeholder="Select new distance..." />
               </SelectTrigger>
               <SelectContent className="bg-popover">
                 {categories.map((c) => (
@@ -1066,7 +1066,7 @@ function DistanceChangeModal({ order, onClose, onConfirm, fmt }: DistanceChangeM
 
           {/* Request Date */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">วันที่ยื่นคำขอ</Label>
+            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Request date</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" size="sm" className="w-full justify-start text-sm font-normal">
@@ -1083,36 +1083,36 @@ function DistanceChangeModal({ order, onClose, onConfirm, fmt }: DistanceChangeM
           {result && (
             <div className={`rounded-lg border p-3 space-y-2 text-sm ${result.allowed ? "border-border bg-muted/10" : "border-destructive/30 bg-destructive/5"}`}>
               {!result.allowed ? (
-                <p className="text-destructive text-sm">{result.reason ?? "ไม่อนุญาตในช่วงเวลานี้"}</p>
+                <p className="text-destructive text-sm">{result.reason ?? "Not allowed in this period"}</p>
               ) : (
                 <>
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                     {result.type === "upgrade" ? "⬆️ Upgrade" : "⬇️ Downgrade"} — {result.periodLabel}
                   </p>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">ส่วนต่างราคา</span>
+                    <span className="text-muted-foreground">Price difference</span>
                     <span>{fmt(result.priceDiff)}</span>
                   </div>
                   {result.fee > 0 && (
                     <div className="flex justify-between text-destructive/80">
-                      <span>ค่าธรรมเนียมดำเนินการ</span>
+                      <span>Processing fee</span>
                       <span>{fmt(result.fee)}</span>
                     </div>
                   )}
                   {result.type === "downgrade" && !result.refundAmount && (
                     <div className="flex justify-between text-muted-foreground">
-                      <span>คืนส่วนต่าง</span>
-                      <span>ไม่คืน (ช่วงเวลานี้)</span>
+                      <span>Refund difference</span>
+                      <span>No refund (this period)</span>
                     </div>
                   )}
                   <div className="border-t border-border pt-2 flex justify-between font-semibold">
-                    <span>{result.type === "upgrade" ? "ลูกค้าต้องจ่ายเพิ่ม" : "ยอดที่คืนลูกค้า"}</span>
+                    <span>{result.type === "upgrade" ? "Runner pays extra" : "Refund to runner"}</span>
                     <span className={result.type === "upgrade" ? "text-warning" : "text-success"}>
                       {fmt(result.netAmount)}
                     </span>
                   </div>
                   <div className={`rounded-md px-2 py-1 text-xs text-center font-medium mt-1 ${result.documentType === "tax_invoice" ? "bg-blue-500/10 text-blue-600" : "bg-amber-500/10 text-amber-600"}`}>
-                    เอกสาร: {result.documentType === "tax_invoice" ? "ใบกำกับภาษี (Tax Invoice)" : "ใบลดหนี้ (Credit Note)"}
+                    Document: {result.documentType === "tax_invoice" ? "Tax Invoice" : "Credit Note"}
                   </div>
                 </>
               )}
@@ -1121,13 +1121,13 @@ function DistanceChangeModal({ order, onClose, onConfirm, fmt }: DistanceChangeM
 
           {/* Actions */}
           <div className="flex gap-2 pt-1">
-            <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
             <Button
               className="flex-1"
               disabled={!result || !result.allowed || result.type === "same"}
               onClick={() => result && onConfirm(order.id, newCategory, result, requestDate)}
             >
-              ยืนยัน
+              Confirm
             </Button>
           </div>
         </div>

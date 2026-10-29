@@ -70,6 +70,21 @@ interface BibSectionProps {
 }
 
 const BibSection = ({ participants, setParticipants, state }: BibSectionProps) => {
+  // Roster template: one row per runner, BIB column left blank for the organizer to fill.
+  const downloadTemplate = () => {
+    const headers = ["registrationCode", "name", "category", "email", "bib"];
+    const rows = participants.map((p) => [p.registrationCode ?? "", p.name, p.category ?? p.distance, p.email, p.bibNo ?? ""]);
+    const csv = [headers, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "bib-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   const {
     bibSearch, setBibSearch,
     bibFilter, setBibFilter,
@@ -199,7 +214,7 @@ const BibSection = ({ participants, setParticipants, state }: BibSectionProps) =
               >
                 <Upload className="h-4 w-4" />Import Excel
               </Button>
-              <Button variant="outline" className="gap-2">
+              <Button variant="outline" className="gap-2" onClick={downloadTemplate}>
                 <Download className="h-4 w-4" />Download Template
               </Button>
               <div className="flex-1" />
@@ -388,7 +403,7 @@ const BibSection = ({ participants, setParticipants, state }: BibSectionProps) =
                         <span className="text-xs text-muted-foreground">or</span>
                         <div className="h-px flex-1 bg-border" />
                       </div>
-                      <Button variant="outline" size="sm" className="w-full gap-2">
+                      <Button variant="outline" size="sm" className="w-full gap-2" onClick={downloadTemplate}>
                         <Download className="h-4 w-4" />Download Excel Template
                       </Button>
                     </div>
