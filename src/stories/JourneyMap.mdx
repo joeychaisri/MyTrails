@@ -14,7 +14,7 @@ behavior; the PO uses it to verify every business rule has a visible surface.
 > Then use the [Product Map](?path=/docs/product-map--docs) to inspect every page,
 > route, cross-role hand-off and pinned Storybook state.
 
-## The 11 journeys
+## The 13 journeys
 
 **Act 1 — Runner (public, no login)**
 
@@ -24,23 +24,30 @@ behavior; the PO uses it to verify every business rule has a visible surface.
    form (PDPA consent) → mock payment (Stripe-shaped card or PromptPay QR + slip
    upload) → `MT-XXXXXX` confirmation code → the runner lands in the organizer's
    Orders/Participants, with PromptPay slips queued for verification (see
-   Journey 8's slip queue). Plus the public registration lookup page.
+   O7's slip queue). Plus the public registration lookup page.
 
-**Act 2 — Organizer: from zero to a live event**
+**Act 2 — Organizer** (O1–O7, regrouped by organizer goal on 29 Oct 2026; the
+old Journey 4–8 numbers are noted in each story file)
 
-4. **Get Started** — login, first look at the dashboard, profile & security surfaces.
-5. **Create & Submit Event** — the 5-step wizard (Info → Race Config → Tickets →
-   Publishing → Review & Submit) plus the Drafts tab.
-6. **Approval Outcomes** — the state machine: `pending_review` → `live` / `scheduled` /
-   `rejected` (reason shown in the edit wizard, resubmit loop). Editing a live or
-   scheduled event drops it back to `pending_review`. Every outcome (plus payout and
-   registration activity) also surfaces in the dashboard's notification bell and as a
-   mock email on the outbox page (`/organizer/outbox`).
-
-**Act 3 — Organizer: running a live event**
-
-7. **Run the Event** — race operations, participants, BIB, promotions, broadcast, settings.
-8. **Get Paid** — payout account setup and per-event Orders/Finance (service fee + event commission).
+- **O1 · Sign In** — log in; accounts are provisioned by the platform admin
+  (no self sign-up). Was part of Journey 4.
+- **O2 · Account & Payout** — avatar menu: profile, security (email with code
+  verification, password) and the payout bank account. Was Journey 4 + 8.
+- **O3 · Home & Notifications** — dashboard with period filter and status tabs
+  (All / Live / Action Needed / In Review / Drafts), the bell (each notification
+  opens where the organizer acts) and the email outbox. Was Journeys 4–6.
+- **O4 · Create & Submit Event** — the 5-step wizard (Info → Race Config →
+  Tickets → Publishing → Review & Submit). Was Journey 5.
+- **O5 · After Submission** — the state machine from the organizer's seat:
+  `pending_review` → `live` / `scheduled` / `rejected` (reason in the wizard,
+  resubmit loop); editing a live or scheduled event drops it back to
+  `pending_review` with an up-front warning; preview and delete. Was Journey 6.
+- **O6 · Event Manager** — live/scheduled event cards open here: race
+  operations, participants, BIB, promotions, broadcast; Edit event in the
+  header. Was Journey 7.
+- **O7 · Orders & Money** — per-event Orders/Finance (service fee + event
+  commission), status tabs and the PromptPay slip queue. Order (Direction 2) stays
+  as an alternative for the client to choose. Was Journey 8.
 
 **Act 4 — Admin: running the platform**
 
@@ -56,9 +63,9 @@ behavior; the PO uses it to verify every business rule has a visible surface.
   Tabs, Dialog, StatusBadge, EventCard) with props tables and live Controls.
   Reference for developers; PO can skip.
 - **System** — the 404 page and future error states.
-- **Experiments (not for build)** — the original Direction-2 order-flow screen,
-  kept as the visual reference the registration flow (Journey 3) was built from.
-  Not part of any build.
+- **Experiments (not for build)** — the Direction-2 order screen: the visual
+  reference the registration flow (Journey 3) was built from, and the organizer
+  orders alternative the client will choose between (see O7).
 
 ## Conventions
 

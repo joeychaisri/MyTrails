@@ -31,8 +31,9 @@ Caddy serves `mytrails.theingress.co` from `dist/` (static SPA, `try_files → /
 
 `mytrails.theingress.co/journey` serves a **Storybook** catalog (migrated from Ladle):
 every user journey as a sidebar group of isolated, pinned-state screens — the hand-off
-artifact for developers and the PO. The structure is an **11-journey map** in 4 acts
-(Runner 1-2 [3 reserved for Register & Pay], Organizer 4-8, Admin 9-11, plus
+artifact for developers and the PO. The structure is a **13-journey map** in 4 acts
+(Runner 1-3, Organizer O1–O7 — regrouped by organizer goal on 29 Oct 2026, catalog
+ids 4/12/13/5/6/7/8 with display `label` "O1".."O7" — Admin 9-11, plus
 Design System / System / Experiments) — documented on the catalog's own **Journey Map**
 docs page (`src/stories/JourneyMap.mdx`). The **Design System** group
 (`src/stories/design-system/`) documents the real tokens from `src/index.css` (MDX

@@ -3,6 +3,8 @@ import { render } from "@testing-library/react";
 import { composeStories, setProjectAnnotations } from "@storybook/react-vite";
 import preview from "../../.storybook/preview";
 import * as getStartedStories from "@/stories/organizer-get-started.stories";
+import * as accountStories from "@/stories/organizer-account.stories";
+import * as homeStories from "@/stories/organizer-home.stories";
 import * as discoverStories from "@/stories/runner-discover.stories";
 import * as moderationStories from "@/stories/admin-moderation.stories";
 import * as financeStories from "@/stories/admin-finance.stories";
@@ -47,8 +49,28 @@ describe("storybook portable stories", () => {
     expect(localStorage.getItem("mytrails-payout-workflow-demo-v6")).toBe("A/B untouched");
     localStorage.removeItem("mytrails-payout-workflow-demo-v6");
   });
-  it("renders Get Started stories", () => {
+  it("renders Sign In stories", () => {
     const stories = composeStories(getStartedStories);
+    for (const Story of Object.values(stories)) {
+      const { unmount } = render(<Story />);
+      // Portal-based stories (dialogs) render into document.body, not the container
+      expect(document.body.textContent).not.toBe("");
+      unmount();
+    }
+  });
+
+  it("renders Account & Payout stories", () => {
+    const stories = composeStories(accountStories);
+    for (const Story of Object.values(stories)) {
+      const { unmount } = render(<Story />);
+      // Portal-based stories (dialogs) render into document.body, not the container
+      expect(document.body.textContent).not.toBe("");
+      unmount();
+    }
+  });
+
+  it("renders Home & Notifications stories", () => {
+    const stories = composeStories(homeStories);
     for (const Story of Object.values(stories)) {
       const { unmount } = render(<Story />);
       // Portal-based stories (dialogs) render into document.body, not the container
@@ -104,7 +126,7 @@ describe("storybook portable stories", () => {
     }
   });
 
-  it("renders Approval Outcomes stories", () => {
+  it("renders After Submission stories", () => {
     const stories = composeStories(approvalStories);
     for (const Story of Object.values(stories)) {
       const { unmount } = render(<Story />);

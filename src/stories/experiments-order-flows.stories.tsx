@@ -9,6 +9,9 @@ import { Order, mockOrders, mockParticipants } from "@/data/mockData";
 // stays as the original reference screen until RegisterFlow fully supersedes it.
 // (Direction 3 lost and was deleted.) It takes orders/setOrders/participants,
 // so the story owns a tiny stateful harness seeded from mock data.
+// Organizer side (29 Oct 2026): the in-app "Order (Direction 2)" section stays
+// next to Orders (Finance) so the client can choose between the two. Labels
+// are English, using the same status wording as Orders (Finance).
 export default {
   title: "Experiments (not for build)/Order Flows",
 };
@@ -19,4 +22,4 @@ const OrderTwoHarness = () => {
 };
 
 export const OrderDirectionTwo: Story = () => <OrderTwoHarness />;
-OrderDirectionTwo.storyName = "Order - Direction 2 (adopted — see Runner/3)";
+OrderDirectionTwo.storyName = "Order - Direction 2 (client to choose vs Orders / Finance)";

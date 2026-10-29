@@ -9,7 +9,7 @@ import {
 
 describe("Product Map catalog", () => {
   it("covers every numbered journey exactly once", () => {
-    expect(journeys.map((journey) => journey.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(journeys.map((journey) => journey.id)).toEqual([1, 2, 3, 4, 12, 13, 5, 6, 7, 8, 9, 10, 11]);
   });
 
   it("keeps every pinned story id unique", () => {
@@ -45,8 +45,8 @@ describe("Product Map catalog", () => {
   });
 
   it("derives complete and incomplete journeys from one gap source of truth", () => {
-    expect(incompleteJourneys.map((journey) => journey.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
-    expect(completeJourneys.map((journey) => journey.id)).toEqual([10]);
+    expect(incompleteJourneys.map((journey) => journey.id)).toEqual([1, 2, 3, 4, 12, 5, 7, 8, 9, 11]);
+    expect(completeJourneys.map((journey) => journey.id)).toEqual([13, 6, 10]);
     expect(incompleteJourneys.length + completeJourneys.length).toBe(journeys.length);
   });
 });

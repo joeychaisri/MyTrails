@@ -13,14 +13,17 @@ const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 interface ChangeEmailFlowProps {
   currentEmail: string;
   onEmailChanged: (email: string) => void;
+  /** Storybook pinning only — defaults to the normal first step. */
+  initialStep?: Step;
+  initialNewEmail?: string;
 }
 
 type Step = "form" | "otp" | "done";
 
-const ChangeEmailFlow = ({ currentEmail, onEmailChanged }: ChangeEmailFlowProps) => {
+const ChangeEmailFlow = ({ currentEmail, onEmailChanged, initialStep = "form", initialNewEmail = "" }: ChangeEmailFlowProps) => {
   const { toast } = useToast();
-  const [step, setStep] = useState<Step>("form");
-  const [newEmail, setNewEmail] = useState("");
+  const [step, setStep] = useState<Step>(initialStep);
+  const [newEmail, setNewEmail] = useState(initialNewEmail);
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState(false);

@@ -74,7 +74,7 @@ function JourneyGapCard({ journey }: { journey: ProductJourney }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {roleMeta[journey.role].label} · Journey {journey.id}
+              {roleMeta[journey.role].label} · Journey {journey.label ?? journey.id}
             </p>
             <Badge variant="outline">{journey.gaps.length} open</Badge>
             {coreCount > 0 ? <Badge variant="destructive">{coreCount} core</Badge> : null}
@@ -191,7 +191,7 @@ export function JourneyGapsBoard() {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           {completeJourneys.length > 0
-            ? completeJourneys.map((journey) => `J${journey.id} ${journey.name}`).join(" · ")
+            ? completeJourneys.map((journey) => `${journey.label ?? `J${journey.id}`} ${journey.name}`).join(" · ")
             : "None yet."}
         </p>
       </section>

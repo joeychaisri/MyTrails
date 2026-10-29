@@ -91,7 +91,7 @@ function JourneyNode({ journey }: { journey: ProductJourney }) {
     <article className="flex w-0 min-w-0 flex-1 flex-col rounded-xl border bg-card p-3 text-card-foreground shadow-card">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Journey {journey.id}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Journey {journey.label ?? journey.id}</p>
           <h3 className="mt-1 text-base font-semibold leading-tight">{journey.name}</h3>
         </div>
         <StatusBadge status={journey.uxStatus} />

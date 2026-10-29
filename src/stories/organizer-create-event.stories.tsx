@@ -1,17 +1,16 @@
 import type { StoryFn as Story } from "@storybook/react-vite";
 import EventWizard from "@/views/organizer/EventWizard";
-import DashboardView from "@/views/organizer/DashboardView";
 import { mockEvents } from "@/data/mockData";
 
-// Journey 5 · Organizer — Create & Submit Event (5-step wizard)
+// O4 · Organizer — Create & Submit Event (was Journey 5; 5-step wizard)
 // Each export lands the wizard on a specific step with seeded data — no clicking
 // through prior steps. Wizard state still lives in EventWizard; the app renders
-// <EventWizard /> prop-less, so runtime is unchanged. The Drafts tab closes the
-// journey: where half-finished events wait to be resumed.
+// <EventWizard /> prop-less, so runtime is unchanged. Half-finished events wait
+// in the dashboard's Drafts tab (O3) and reopen here.
 const seed = mockEvents[0];
 
 export default {
-  title: "Organizer/5 · Create & Submit Event",
+  title: "Organizer/O4 · Create & Submit Event",
 };
 
 export const Step1EventInfo: Story = () => <EventWizard initialStep={1} />;
@@ -21,6 +20,17 @@ export const Step2RaceConfig: Story = () => (
   <EventWizard initialStep={2} initialScenario={{ categories: seed.categories }} />
 );
 Step2RaceConfig.storyName = "Step 2 - Race Configuration";
+
+// A GPX route attached to the race: file name with Replace / Remove (prototype
+// keeps the name only). The play step selects a demo file.
+export const Step2GpxAttached: Story = () => (
+  <EventWizard initialStep={2} initialScenario={{ categories: seed.categories }} />
+);
+Step2GpxAttached.storyName = "Step 2 - GPX route attached";
+Step2GpxAttached.play = async ({ canvasElement, userEvent }) => {
+  const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"][accept=".gpx"]');
+  if (input) await userEvent.upload(input, new File(["<gpx></gpx>"], "doi-inthanon-100k.gpx", { type: "application/gpx+xml" }));
+};
 
 export const Step3Tickets: Story = () => (
   <EventWizard initialStep={3} initialScenario={{ categories: seed.categories }} />
@@ -60,6 +70,3 @@ export const Step5Review: Story = () => (
   />
 );
 Step5Review.storyName = "Step 5 - Review & Submit (platform fees estimate)";
-
-export const DraftsTab: Story = () => <DashboardView initialTab="drafts" />;
-DraftsTab.storyName = "Dashboard - Drafts (resume later)";

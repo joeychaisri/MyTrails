@@ -1,22 +1,20 @@
 import type { StoryFn as Story } from "@storybook/react-vite";
 import { useEffect, useRef } from "react";
 import { Routes, Route } from "react-router-dom";
-import DashboardView from "@/views/organizer/DashboardView";
 import EventManagerHub from "@/views/organizer/EventManagerHub";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { RunnerInfo } from "@/data/mockData";
 
-// Journey 8 · Organizer — Get Paid
-// The money side from the organizer's seat: the payout account they must set up
-// (payment modal) and the per-event Orders/Finance section where revenue and the
-// 2 platform charges (service fee + event commission) become visible. The payout queue
-// itself is admin-side — see Journey 10 (Platform Finance).
+// O7 · Organizer — Orders & Money (was Journey 8 · Get Paid)
+// The per-event Orders/Finance section where revenue and the 2 platform charges
+// (service fee + event commission) become visible, its status tabs and the
+// PromptPay slip queue. The payout bank account lives in O2 (Account & Payout);
+// the payout queue itself is admin-side — see Journey 10 (Platform Finance).
+// Order (Direction 2) is kept as an alternative for the client to choose and is
+// pinned under Experiments.
 export default {
-  title: "Organizer/8 · Get Paid",
+  title: "Organizer/O7 · Orders & Money",
 };
-
-export const PayoutAccount: Story = () => <DashboardView initialPaymentModalOpen />;
-PayoutAccount.storyName = "Payout account (payment modal)";
 
 export const OrdersFinance: Story = () => (
   <Routes location="/organizer/events/1/orders">
@@ -68,3 +66,23 @@ const SlipQueueHarness = () => {
 
 export const SlipQueue: Story = () => <SlipQueueHarness />;
 SlipQueue.storyName = "Slip verification queue";
+
+// Orders / Finance status tabs (All is the default above). Each play step
+// selects one tab so its filtered list is reviewable.
+const ordersTab = (tab: string): Story => {
+  const S: Story = () => (
+    <Routes location="/organizer/events/1/orders">
+      <Route path="/organizer/events/:id/:section" element={<EventManagerHub />} />
+    </Routes>
+  );
+  S.storyName = `Orders / Finance - ${tab} tab`;
+  S.play = async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("tab", { name: new RegExp(`^${tab}`) }));
+  };
+  return S;
+};
+export const OrdersCompleted = ordersTab("Completed");
+export const OrdersPending = ordersTab("Pending");
+export const OrdersIssues = ordersTab("Issues");
+export const OrdersRefunds = ordersTab("Refunds");
+export const OrdersSpecial = ordersTab("Special");

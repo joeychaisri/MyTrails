@@ -86,46 +86,53 @@ _ทบทวนล่าสุด: **20 ก.ย. 2026 (ขยาย Admin hando
   </thead>
   <tbody>
     <tr>
-      <td>4 · Get Started (login / dashboard / บัญชี)</td>
+      <td>O1 · Sign In (ล็อกอิน)</td>
       <td>🟢</td>
-      <td>15 ก.ค.</td>
-      <td><strong>15 ก.ค. 2026</strong></td>
-      <td>login/dashboard/profile ผ่าน + แก้ให้ profile persist บน supabase</td>
+      <td>29 ต.ค.</td>
+      <td><strong>15 ก.ค. 2026</strong> · ต้องทดสอบซ้ำ</td>
+      <td>เดิมอยู่ใน 4 · Get Started · <strong>29 ต.ค.</strong> ตัดแท็บ Sign Up (แอดมินสร้างบัญชีให้) ใส่ข้อความบอกวิธีขอบัญชีแทน — Joey อนุมัติใน UX proposal</td>
     </tr>
     <tr>
-      <td>5 · Create &amp; Submit Event (สร้างอีเวนต์ 5 ขั้น)</td>
+      <td>O2 · Account &amp; Payout (โปรไฟล์ / อีเมล / รหัส / บัญชีรับเงิน)</td>
+      <td>🔴</td>
+      <td>29 ต.ค.</td>
+      <td><strong>15 ก.ค. 2026</strong></td>
+      <td>รวมส่วนบัญชีจาก 4 (🟢) กับบัญชีรับเงินจาก 8 (🔴) — ใช้สถานะต่ำกว่าไว้ก่อน รอ Joey ยืนยัน flow ที่รวมแล้ว · เพิ่มหน้าจอเปลี่ยนอีเมลขั้นใส่รหัส/เสร็จ</td>
+    </tr>
+    <tr>
+      <td>O3 · Home &amp; Notifications (Dashboard / แท็บสถานะ / กระดิ่ง / outbox)</td>
+      <td>🔴</td>
+      <td>29 ต.ค.</td>
+      <td><strong>15 ก.ค. 2026</strong> · ต้องทดสอบซ้ำ</td>
+      <td>รวม Dashboard จาก 4 (🟢) กับแท็บ/แจ้งเตือนจาก 5–6 (🔴) — ใช้สถานะต่ำกว่า · <strong>29 ต.ค.</strong> กดแจ้งเตือนพาไปที่ต้องจัดการ · การ์ดงาน Live/Scheduled เปิด Event Manager · เพิ่มตัวกรองช่วงเวลา</td>
+    </tr>
+    <tr>
+      <td>O4 · Create &amp; Submit Event (สร้างอีเวนต์ 5 ขั้น)</td>
       <td>🟡</td>
-      <td>27 ส.ค.</td>
-      <td><strong>15 ก.ค. 2026</strong></td>
-      <td>สร้าง event ใหม่ครบ 5 step → submit → เข้า DB (pending_review) จริง · <strong>step 5 เปลี่ยน</strong>: การ์ดเปลี่ยนชื่อเป็น "Platform fees" (service fee + event commission, ตัด tier ทิ้ง) · <strong>27 ส.ค.</strong> ปรับคำอธิบาย service fee ให้สั้นลง — ถอยจาก 🟢 รอ Joey เช็ก UX ใหม่</td>
+      <td>29 ต.ค.</td>
+      <td><strong>15 ก.ค. 2026</strong> · ต้องทดสอบซ้ำ</td>
+      <td>เดิม 5 · step 5 การ์ด "Platform fees" (ถอยจาก 🟢 ตั้งแต่ 27 ส.ค. รอ Joey เช็ก) · <strong>29 ต.ค.</strong> Upload GPX แสดงไฟล์ + Replace/Remove</td>
     </tr>
     <tr>
-      <td>6 · สถานะการอนุมัติอีเวนต์ (รออนุมัติ / อนุมัติ / ตีกลับ)</td>
+      <td>O5 · After Submission (ตีกลับ / แก้งาน Live / Preview / ลบ)</td>
       <td>🔴</td>
-      <td>15 ก.ค.</td>
+      <td>29 ต.ค.</td>
       <td><strong>15 ก.ค. 2026</strong></td>
-      <td>flow ครบ (banner เหตุผล → resubmit → pending) — สถานะยังรอ Joey ยืนยัน</td>
+      <td>เดิม 6 · flow ครบ (banner เหตุผล → resubmit → pending) · เพิ่มหน้าจอแก้งาน Live (เตือนต้องอนุมัติใหม่), ลบงาน, Preview — สถานะยังรอ Joey ยืนยัน</td>
     </tr>
     <tr>
-      <td>7 · จัดการอีเวนต์ที่ live แล้ว (คำสั่งซื้อ / ผู้สมัคร / BIB / โปรโมชั่น / Broadcast)</td>
+      <td>O6 · Event Manager (Race Ops / ผู้สมัคร / BIB / โปรโมชั่น / Broadcast)</td>
       <td>🔴</td>
-      <td>15 ก.ค.</td>
-      <td><strong>15 ก.ค. 2026</strong></td>
-      <td>ทุก section โหลด+ทำงาน + แปลเป็นอังกฤษแล้ว — สถานะยังรอ Joey ยืนยัน</td>
+      <td>29 ต.ค.</td>
+      <td><strong>15 ก.ค. 2026</strong> · ต้องทดสอบซ้ำ</td>
+      <td>เดิม 7 · <strong>29 ต.ค.</strong> Manage Event เปิด Race Operations, ตัดเมนู Obsolete และ Settings (มีปุ่ม Edit event ที่หัวแทน), Broadcast ยืนยัน+แจ้งผล, Download Template ได้ไฟล์ — สถานะยังรอ Joey ยืนยัน</td>
     </tr>
     <tr>
-      <td>8 · การเงิน &amp; รับเงินคืนของผู้จัด (payout)</td>
+      <td>O7 · Orders &amp; Money (Orders / แท็บสถานะ / ตรวจสลิป)</td>
       <td>🔴</td>
-      <td>15 ก.ค.</td>
-      <td><strong>15 ก.ค. 2026</strong></td>
-      <td>แก้ให้ payout account persist บน supabase แล้ว — สถานะยังรอ Joey ยืนยัน</td>
-    </tr>
-    <tr>
-      <td>— แจ้งเตือน (กระดิ่ง) + กล่องอีเมล</td>
-      <td>🔴</td>
-      <td>15 ก.ค.</td>
-      <td><strong>15 ก.ค. 2026</strong></td>
-      <td>noti ถูกตามสถานะ + outbox preview ทำงาน — สถานะยังรอ Joey ยืนยัน</td>
+      <td>29 ต.ค.</td>
+      <td><strong>15 ก.ค. 2026</strong> · ต้องทดสอบซ้ำ</td>
+      <td>เดิม 8 · บัญชีรับเงินย้ายไป O2 · Order (Direction 2) คงไว้ให้ลูกค้าเลือก และเปลี่ยนเป็นภาษาอังกฤษแล้ว — สถานะยังรอ Joey ยืนยัน</td>
     </tr>
   </tbody>
 </table>
