@@ -1,0 +1,133 @@
+import { useEffect, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { eventCalculation } from "@/lib/payout-scheduled/calculation";
+import { validateScheduledState } from "@/lib/payout-scheduled/storage";
+import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
+import type { ScheduledAction, ScheduledActor, ScheduledDemoState } from "@/lib/payout-scheduled/types";
+import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
+import { date, exceptionsFor, money } from "./shared";
+import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, StatementsPage, type BulkKind } from "./pages";
+
+/**
+ * Monthly payouts (fixed payout day 7th or 22nd) — the platform's payout model since 29 Oct 2026.
+ * Mock data: the ledger lives in this browser only (localStorage), separate from the Supabase store.
+ * Navigation is a path string ("/queue", "/event/:id/:cycle", "/exceptions", "/statements/:id/:cycle", "/closing/:id")
+ * kept in the admin URL (?page=financials&view=...).
+ */
+export const PAYOUTS_STORAGE_KEY = "mytrails-payouts-v1";
+const fresh = () => ({ state: structuredClone(demoSeed), now: DEMO_NOW });
+function load(): { state: ScheduledDemoState; now: string } {
+  try { const raw = localStorage.getItem(PAYOUTS_STORAGE_KEY); if (!raw) return fresh(); const v = JSON.parse(raw); return { state: validateScheduledState(v.state), now: v.now ?? DEMO_NOW }; }
+  catch { return fresh(); }
+}
+
+export const payoutsExceptionCount = () => exceptionsFor(load().state.events).filter(x => x.severity !== "info").length;
+
+export const payoutsSections = [
+  { id: "queue", label: "Payout Queue" },
+  { id: "exceptions", label: "Exceptions" },
+  { id: "statements", label: "Statements" },
+  { id: "closing", label: "Event Closing" },
+] as const;
+export const payoutsTitle = (view: string) => {
+  const s = view.split("/").filter(Boolean)[0] ?? "queue";
+  return ({ queue: "Payout Queue", event: "Payout Cycle", exceptions: "Exceptions", statements: "Organizer Statements", closing: "Event Account Closing" } as Record<string, string>)[s] ?? "Payout Queue";
+};
+
+const actionLabels: Record<ScheduledAction["type"], string> = {
+  "set-schedule": "Set payout day", "generate-cycle": "Open payout cycle", cutoff: "Run cutoff", submit: "Approve payout", approve: "Approve payout", return: "Send back to operator",
+  "confirm-transfer": "Record confirmed bank transfer", "complete-zero": "Complete cycle without transfer", "bank-failed": "Mark transfer as failed", retry: "Retry transfer", "change-bank": "Change receiving account",
+  "verify-bank": "Mark receiving account verified", "add-transaction": "Record financial transaction", "set-closing-state": "Update event status", "close-event": "Close event account",
+};
+
+export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy }: { view: string; go: (path: string) => void; onExceptionCount?: (n: number) => void; onOpenLegacy?: () => void }) {
+  const [{ state, now }, setData] = useState(load);
+  const actor: ScheduledActor = "operator";
+  const [pending, setPending] = useState<{ action: ScheduledAction; eventId: string } | null>(null);
+  const [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const path = view || "/queue";
+  useEffect(() => { setNotice(""); setError(""); window.scrollTo(0, 0); }, [path]);
+  const [section, a, b] = path.split("/").filter(Boolean);
+  const exceptions = exceptionsFor(state.events).filter(x => x.severity !== "info").length;
+  useEffect(() => { onExceptionCount?.(exceptions); }, [exceptions, onExceptionCount]);
+
+  const save = (next: { state: ScheduledDemoState; now: string }) => { setData(next); try { localStorage.setItem(PAYOUTS_STORAGE_KEY, JSON.stringify(next)); } catch { /* demo only */ } };
+  const request = (action: ScheduledAction, eventId: string) => { setError(""); setNotice(""); setPending({ action, eventId }); };
+  const apply = () => {
+    if (!pending) return;
+    const event = state.events.find(e => e.id === pending.eventId)!;
+    try {
+      const run = (e: typeof event, a: ScheduledAction) => reduceScheduledEvent(e, a, { actor: ["approve", "return"].includes(a.type) ? "approver" : "operator", actorId: OPERATOR, now, singleAdmin: true });
+      // One admin: "submit" locks the amount and approves it in the same click.
+      let updated = run(event, pending.action);
+      if (pending.action.type === "submit") updated = run(updated, { type: "approve", cycleId: pending.action.cycleId });
+      save({ now, state: { ...state, events: state.events.map(e => e.id === updated.id ? updated : e) } });
+      setNotice(`${actionLabels[pending.action.type]} — saved.`);
+      if (pending.action.type === "generate-cycle") go(`/event/${event.id}/${pending.action.cycleId}`);
+    } catch (e) { setError(e instanceof Error ? e.message : "The action could not be completed."); }
+    setPending(null);
+  };
+  const [bulk, setBulk] = useState<{ kind: BulkKind; ids: string[] } | null>(null);
+  const applyBulk = () => {
+    if (!bulk) return;
+    const run = (e: ScheduledDemoState["events"][number], a: ScheduledAction) => reduceScheduledEvent(e, a, { actor: a.type === "approve" ? "approver" : "operator", actorId: OPERATOR, now, singleAdmin: true });
+    const day = now.slice(0, 10).replace(/-/g, ""), failed: string[] = [];
+    let seq = 0, done = 0;
+    const events = state.events.map(e => {
+      if (!bulk.ids.includes(e.id)) return e;
+      const c = e.cycles.at(-1)!;
+      try {
+        let next = e;
+        if (bulk.kind === "approve") next = run(run(e, { type: "submit", cycleId: c.id }), { type: "approve", cycleId: c.id });
+        else if ((c.snapshot?.calculation.payoutSatang ?? 0) > 0) next = run(e, { type: "confirm-transfer", cycleId: c.id, reference: `MT-${day}-${String(++seq).padStart(2, "0")}`, confirmedAt: now, evidenceName: `mytrails-bulk-payout-${now.slice(0, 10)}.csv` });
+        else next = run(e, { type: "complete-zero", cycleId: c.id });
+        done++; return next;
+      } catch (err) { failed.push(`${e.name}: ${err instanceof Error ? err.message : "failed"}`); return e; }
+    });
+    save({ now, state: { ...state, events } });
+    setBulk(null);
+    if (failed.length) setError(`${done} done. Not completed — ${failed.join(" · ")}`);
+    else setNotice(bulk.kind === "approve" ? `${done} payouts approved and locked for transfer.` : `${done} transfers recorded from the bank upload. Statements are ready for organizers.`);
+  };
+  const reset = () => { save(fresh()); setError(""); setNotice("Demo data reset to the starting point."); go("/queue"); };
+
+  const event = section === "event" ? state.events.find(e => e.id === a) : undefined;
+  const cycle = event ? (b ? event.cycles.find(c => c.id === b) : event.cycles.at(-1)) : undefined;
+  const page = () => {
+    switch (section) {
+      case "event": return event ? <CycleDetailPage key={`${event.id}-${cycle?.id}`} event={event} cycle={cycle} actor={actor} now={now} go={go}
+        onAction={act => request(act, event.id)}
+        onAdvancePayoutDate={() => cycle && save({ state, now: new Date(Math.max(Date.parse(now), Date.parse(cycle.window.payoutDate + "T05:00:00Z"))).toISOString() })} />
+        : <p className="text-sm text-muted-foreground">Payout record not found. <button className="underline" onClick={() => go("/queue")}>Back to the queue</button></p>;
+      case "exceptions": return <ExceptionsPage events={state.events} actor={actor} onAction={request} go={go} />;
+      case "statements": return <StatementsPage events={state.events} eventId={a} cycleId={b} go={go} />;
+      case "closing": return <ClosingPage events={state.events} eventId={a} actor={actor} now={now} onAction={request} go={go} />;
+      default: return <PayoutQueuePage events={state.events} now={now} go={go} onBulk={(kind, ids) => { setError(""); setNotice(""); setBulk({ kind, ids }); }} />;
+    }
+  };
+  const pendingEvent = pending && state.events.find(e => e.id === pending.eventId);
+
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+      <span>Sample payout data · today {date(now)} · no money moves</span>
+      <span className="flex items-center gap-1">{onOpenLegacy && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onOpenLegacy}>Previous payout models</Button>}
+        <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={reset}><RotateCcw className="mr-1.5 h-3.5 w-3.5" />Reset data</Button></span>
+    </div>
+    {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{error}</p>}
+    {notice && !error && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{notice}</p>}
+    {page()}
+    <Dialog open={Boolean(pending)} onOpenChange={o => !o && setPending(null)}><DialogContent>
+      <DialogHeader><DialogTitle>{pending && actionLabels[pending.action.type]}</DialogTitle>
+        <DialogDescription>{pendingEvent?.name} · signed in as {OPERATOR}.{pending?.action.type === "submit" && pendingEvent ? ` Payout ${money(eventCalculation(pendingEvent, pendingEvent.cycles.at(-1)?.window.cutoffAt).payoutSatang)} to ${pendingEvent.bankAccount}.` : ""}</DialogDescription></DialogHeader>
+      <DialogFooter><Button variant="outline" onClick={() => setPending(null)}>Cancel</Button><Button onClick={apply}>Confirm</Button></DialogFooter>
+    </DialogContent></Dialog>
+    <Dialog open={Boolean(bulk)} onOpenChange={o => !o && setBulk(null)}><DialogContent>
+      <DialogHeader><DialogTitle>{bulk?.kind === "approve" ? `Approve ${bulk?.ids.length} payouts` : `Record ${bulk?.ids.length} transfers`}</DialogTitle>
+        <DialogDescription>{bulk?.kind === "approve" ? "Each amount is locked as shown in the queue. Events with exceptions are not included." : "Confirm the bank has processed the bulk upload. Each transfer gets the reference from the bank file."}</DialogDescription></DialogHeader>
+      <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">{bulk?.ids.map(id => { const e = state.events.find(x => x.id === id)!; const c = e.cycles.at(-1)!; const amt = c.snapshot?.calculation.payoutSatang ?? eventCalculation(e, c.window.cutoffAt).payoutSatang; return <li key={id} className="flex justify-between gap-3"><span className="truncate">{e.name}</span><span className="tabular-nums">{money(amt)}</span></li>; })}</ul>
+      <DialogFooter><Button variant="outline" onClick={() => setBulk(null)}>Cancel</Button><Button onClick={applyBulk}>Confirm</Button></DialogFooter>
+    </DialogContent></Dialog>
+  </div>;
+}
