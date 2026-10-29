@@ -53,7 +53,7 @@ describe("Admin handoff journeys", () => {
   afterEach(() => cleanup());
 
   it("opens Option C and keeps its cycle bookmark separate from Option B", () => {
-    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials"]}><EventsProvider><AdminDashboard /><LocationProbe /></EventsProvider></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials&workflow=legacy"]}><EventsProvider><AdminDashboard /><LocationProbe /></EventsProvider></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Explore Option C/i }));
     expect(screen.getByTestId("location-search")).toHaveTextContent("workflow=scheduled");
     fireEvent.click(screen.getByRole("button", { name: /Growing Run/i }));
@@ -72,7 +72,7 @@ describe("Admin handoff journeys", () => {
 
   it("deep-links to an Admin section and keeps sidebar navigation in the URL", () => {
     render(
-      <MemoryRouter initialEntries={["/organizer/admin?page=financials"]}>
+      <MemoryRouter initialEntries={["/organizer/admin?page=financials&workflow=legacy"]}>
         <EventsProvider>
           <AdminDashboard />
           <LocationProbe />
@@ -99,6 +99,24 @@ describe("Admin handoff journeys", () => {
     expect(screen.getByRole("heading", { name: /Doi Inthanon Mountain Race/i })).toBeInTheDocument();
     expect(screen.getAllByText(/Sep 2026/).length).toBeGreaterThan(0);
   });
+
+  it("opens monthly payouts by default and approves + records a payout as one admin", () => {
+    localStorage.removeItem("mytrails-payouts-v1");
+    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials"]}><EventsProvider><AdminDashboard /><LocationProbe /></EventsProvider></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Payout Queue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Exceptions 4" })).toBeInTheDocument();
+    expect(screen.queryByText(/Option C/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("row", { name: /Doi Inthanon Trail 2026/i }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent("view=%2Fevent%2Fdoi-inthanon");
+    fireEvent.click(screen.getByRole("button", { name: /^Approve payout/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record confirmed transfer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(screen.getByText(/Paid THB 886,755.00/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous payout models" }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent("workflow=legacy");
+    expect(screen.getByRole("heading", { name: /Choose an organizer payout model/i })).toBeInTheDocument();
+  }, 20_000);
 
   it("pins and confirms the force-unpublish state", () => {
     const onForceUnpublish = vi.fn();

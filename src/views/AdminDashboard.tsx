@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -28,6 +28,7 @@ import AdminFinancials, { type AdminPayoutWorkflow } from "@/views/admin/AdminFi
 import type { MonthlyView } from "@/views/admin/PayoutWorkflowPreview";
 import AdminUserManagement from "@/views/admin/AdminUserManagement";
 import AdminSettings from "@/views/admin/AdminSettings";
+import PayoutsModule, { payoutsExceptionCount, payoutsSections, payoutsTitle } from "@/views/admin/payouts/PayoutsModule";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +82,19 @@ const AdminDashboard = () => {
       : "overview";
   const queryWorkflow = searchParams.get("workflow");
   const payoutWorkflow: AdminPayoutWorkflow = isPayoutWorkflow(queryWorkflow) ? queryWorkflow : "select";
+  // Monthly payouts are the default Financials view. The previous payout models stay reachable
+  // via ?workflow=legacy (A/B selection gateway) or any of their own workflow values.
+  const legacyFinancials = queryWorkflow !== null;
+  const payoutsView = searchParams.get("view") ?? "/queue";
+  const payoutsSection = payoutsView.split("/").filter(Boolean)[0] ?? "queue";
+  const [payoutExceptions, setPayoutExceptions] = useState(payoutsExceptionCount);
+  const goPayouts = useCallback((path: string) => {
+    setSearchParams(prev => { const next = new URLSearchParams(prev); next.set("page", "financials"); next.delete("workflow"); next.delete("event"); next.delete("cycle"); next.set("view", path); return next; });
+    setSidebarOpen(false);
+  }, [setSearchParams]);
+  const openLegacyFinancials = () => {
+    const next = new URLSearchParams(); next.set("page", "financials"); next.set("workflow", "legacy"); setSearchParams(next);
+  };
   const payoutEventId = searchParams.get("event") ?? undefined;
   const payoutCycle = payoutCycleFromQuery(searchParams.get("cycle"));
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -88,6 +102,7 @@ const AdminDashboard = () => {
   const selectPage = (page: AdminPage) => {
     const next = new URLSearchParams(searchParams);
     next.set("page", page);
+    if (page === "financials") { next.delete("workflow"); next.delete("event"); next.delete("cycle"); next.delete("view"); }
     setSearchParams(next);
     setSidebarOpen(false);
   };
@@ -95,7 +110,7 @@ const AdminDashboard = () => {
   const selectPayoutWorkflow = (workflow: AdminPayoutWorkflow) => {
     const next = new URLSearchParams(searchParams);
     next.set("page", "financials");
-    if (workflow === "select") next.delete("workflow");
+    if (workflow === "select") next.set("workflow", "legacy");
     else next.set("workflow", workflow);
     next.delete("event");
     next.delete("cycle");
@@ -130,6 +145,7 @@ const AdminDashboard = () => {
           />
         );
       case "financials":
+        if (!legacyFinancials) return <PayoutsModule view={payoutsView} go={goPayouts} onExceptionCount={setPayoutExceptions} onOpenLegacy={openLegacyFinancials} />;
         return (
           <AdminFinancials
             events={events}
@@ -196,9 +212,18 @@ const AdminDashboard = () => {
               )}
             >
               <item.icon className="h-5 w-5" />
-              {item.label}
+              <span className="flex-1 text-left">{item.label}</span>
+              {item.id === "financials" && activePage !== "financials" && payoutExceptions > 0 && <span className="rounded-full bg-destructive px-1.5 text-[11px] font-semibold text-destructive-foreground">{payoutExceptions}</span>}
             </button>
-          ))}
+          )).flatMap((node, i) => sidebarItems[i].id === "financials" && activePage === "financials" && !legacyFinancials ? [node,
+            <div key="payouts-sub" className="ml-5 space-y-0.5 border-l border-border pl-3">{payoutsSections.map(sub => {
+              const current = (payoutsSection === "event" ? "queue" : payoutsSection) === sub.id;
+              return <button key={sub.id} onClick={() => goPayouts(`/${sub.id}`)} aria-current={current ? "page" : undefined}
+                className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors", current ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                <span className="flex-1 text-left">{sub.label}</span>
+                {sub.id === "exceptions" && payoutExceptions > 0 && <span className="rounded-full bg-destructive px-1.5 text-[11px] font-semibold text-destructive-foreground">{payoutExceptions}</span>}
+              </button>;
+            })}</div>] : [node])}
         </nav>
       </aside>
 
@@ -243,9 +268,9 @@ const AdminDashboard = () => {
         {/* Context Header */}
         <div className="border-b border-border bg-card px-4 py-4 sm:px-6">
           <p className="text-xs text-muted-foreground">
-            Admin Panel &gt; {breadcrumbLabels[activePage]}
+            Admin Panel &gt; {breadcrumbLabels[activePage]}{activePage === "financials" && !legacyFinancials ? <> &gt; {payoutsTitle(payoutsView)}</> : null}
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-foreground">{breadcrumbLabels[activePage]}</h1>
+          <h1 className="mt-1 text-2xl font-bold text-foreground">{activePage === "financials" && !legacyFinancials ? payoutsTitle(payoutsView) : breadcrumbLabels[activePage]}</h1>
         </div>
 
         {/* Page Content */}

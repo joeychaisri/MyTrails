@@ -16,7 +16,8 @@ export function scheduledCloseEligibility(event: ScheduledEvent): ScheduledClose
 }
 const requireCondition=(condition: unknown,message: string): void=>{if(!condition) throw new Error(message);};
 
-export function reduceScheduledEvent(original: ScheduledEvent, action: ScheduledAction, context: {actor:ScheduledActor;actorId:string;now:string}): ScheduledEvent {
+// singleAdmin: the platform runs payouts with one admin, so the preparer may also approve (Joey, 29 Oct 2026).
+export function reduceScheduledEvent(original: ScheduledEvent, action: ScheduledAction, context: {actor:ScheduledActor;actorId:string;now:string;singleAdmin?:boolean}): ScheduledEvent {
   validTimestamp(context.now);
   requireCondition(context.actorId.trim(),"An actor identity is required.");
   if ("cycleId" in action) {
@@ -77,7 +78,7 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
     }
     case "approve": {
       approver();const c=find();requireCondition(c.status==="approval" && c.snapshot,"No prepared snapshot awaits approval.");
-      requireCondition(c.snapshot!.preparedBy!==context.actorId,"The preparer cannot approve their own payout.");
+      requireCondition(context.singleAdmin || c.snapshot!.preparedBy!==context.actorId,"The preparer cannot approve their own payout.");
       canTransfer(c);c.status="ready";c.approvedBy=context.actorId;c.approvedAt=context.now;break;
     }
     case "return": {approver();const c=find();requireCondition(c.status==="approval" && action.reason.trim(),"Return a submitted calculation with a reason.");invalidate(c,action.reason.trim());break;}
