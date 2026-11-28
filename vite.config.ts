@@ -3,14 +3,14 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import fs from "fs";
 // https://vitejs.dev/config/
-export default defineConfig(({ mode: _mode }) => ({
+export default defineConfig(({ command, isPreview }) => ({
   server: {
     host: "::",
     port: 8080,
-    https: {
+    https: command === "serve" && !isPreview ? {
       key: fs.readFileSync(path.resolve(__dirname, "key.pem")),
       cert: fs.readFileSync(path.resolve(__dirname, "cert.pem")),
-    },
+    } : undefined,
     hmr: {
       overlay: false,
     },
