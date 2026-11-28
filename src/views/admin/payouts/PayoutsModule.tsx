@@ -8,7 +8,7 @@ import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
 import type { ScheduledAction, ScheduledActor, ScheduledDemoState } from "@/lib/payout-scheduled/types";
 import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
 import { date, exceptionsFor, money } from "./shared";
-import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, StatementsPage, type BulkKind } from "./pages";
+import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, StatementsPage, type BulkKind, type PayoutRow } from "./pages";
 
 /**
  * Monthly payouts (fixed payout day 7th or 22nd) — the platform's payout model since 29 Oct 2026.
@@ -69,24 +69,30 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
     } catch (e) { setError(e instanceof Error ? e.message : "The action could not be completed."); }
     setPending(null);
   };
-  const [bulk, setBulk] = useState<{ kind: BulkKind; ids: string[] } | null>(null);
+  const [bulk, setBulk] = useState<{ kind: BulkKind; rows: PayoutRow[] } | null>(null);
   const applyBulk = () => {
     if (!bulk) return;
     const run = (e: ScheduledDemoState["events"][number], a: ScheduledAction) => reduceScheduledEvent(e, a, { actor: a.type === "approve" ? "approver" : "operator", actorId: OPERATOR, now, singleAdmin: true });
     const day = now.slice(0, 10).replace(/-/g, ""), failed: string[] = [];
     let seq = 0, done = 0;
-    const events = state.events.map(e => {
-      if (!bulk.ids.includes(e.id)) return e;
-      const c = e.cycles.at(-1)!;
+    const updates = new Map<string, ScheduledDemoState["events"][number]>();
+    for (const { e: selected, c: cycle } of bulk.rows) {
+      const e = state.events.find(event => event.id === selected.id);
+      const c = e?.cycles.find(item => item.id === cycle.id);
+      if (!e || !c) {
+        failed.push(`${selected.name}: payout cycle no longer exists`);
+        continue;
+      }
       try {
         let next = e;
         if (bulk.kind === "approve") next = run(run(e, { type: "submit", cycleId: c.id }), { type: "approve", cycleId: c.id });
         else if ((c.snapshot?.calculation.payoutSatang ?? 0) > 0) next = run(e, { type: "confirm-transfer", cycleId: c.id, reference: `MT-${day}-${String(++seq).padStart(2, "0")}`, confirmedAt: now, evidenceName: `mytrails-bulk-payout-${now.slice(0, 10)}.csv` });
         else next = run(e, { type: "complete-zero", cycleId: c.id });
-        done++; return next;
-      } catch (err) { failed.push(`${e.name}: ${err instanceof Error ? err.message : "failed"}`); return e; }
-    });
-    save({ now, state: { ...state, events } });
+        updates.set(e.id, next);
+        done++;
+      } catch (err) { failed.push(`${e.name}: ${err instanceof Error ? err.message : "failed"}`); }
+    }
+    save({ now, state: { ...state, events: state.events.map(e => updates.get(e.id) ?? e) } });
     setBulk(null);
     if (failed.length) setError(`${done} done. Not completed — ${failed.join(" · ")}`);
     else setNotice(bulk.kind === "approve" ? `${done} payouts approved and locked for transfer.` : `${done} transfers recorded from the bank upload. Statements are ready for organizers.`);
@@ -104,7 +110,7 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
       case "exceptions": return <ExceptionsPage events={state.events} actor={actor} onAction={request} go={go} />;
       case "statements": return <StatementsPage events={state.events} eventId={a} cycleId={b} go={go} />;
       case "closing": return <ClosingPage events={state.events} eventId={a} actor={actor} now={now} onAction={request} go={go} />;
-      default: return <PayoutQueuePage events={state.events} now={now} go={go} onBulk={(kind, ids) => { setError(""); setNotice(""); setBulk({ kind, ids }); }} />;
+      default: return <PayoutQueuePage events={state.events} now={now} go={go} onBulk={(kind, rows) => { setError(""); setNotice(""); setBulk({ kind, rows }); }} />;
     }
   };
   const pendingEvent = pending && state.events.find(e => e.id === pending.eventId);
@@ -124,9 +130,11 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
       <DialogFooter><Button variant="outline" onClick={() => setPending(null)}>Cancel</Button><Button onClick={apply}>Confirm</Button></DialogFooter>
     </DialogContent></Dialog>
     <Dialog open={Boolean(bulk)} onOpenChange={o => !o && setBulk(null)}><DialogContent>
-      <DialogHeader><DialogTitle>{bulk?.kind === "approve" ? `Approve ${bulk?.ids.length} payouts` : `Record ${bulk?.ids.length} transfers`}</DialogTitle>
+      <DialogHeader><DialogTitle>{bulk?.kind === "approve" ? `Approve ${bulk?.rows.length} payouts` : `Record ${bulk?.rows.length} transfers`}</DialogTitle>
         <DialogDescription>{bulk?.kind === "approve" ? "Each amount is locked as shown in the queue. Events with exceptions are not included." : "Confirm the bank has processed the bulk upload. Each transfer gets the reference from the bank file."}</DialogDescription></DialogHeader>
-      <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">{bulk?.ids.map(id => { const e = state.events.find(x => x.id === id)!; const c = e.cycles.at(-1)!; const amt = c.snapshot?.calculation.payoutSatang ?? eventCalculation(e, c.window.cutoffAt).payoutSatang; return <li key={id} className="flex justify-between gap-3"><span className="truncate">{e.name}</span><span className="tabular-nums">{money(amt)}</span></li>; })}</ul>
+      <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">{bulk?.rows.map(({ e, c, calc }) => (
+        <li key={JSON.stringify([e.id, c.id])} className="flex justify-between gap-3"><span className="truncate">{e.name}</span><span className="tabular-nums">{money(calc.payoutSatang)}</span></li>
+      ))}</ul>
       <DialogFooter><Button variant="outline" onClick={() => setBulk(null)}>Cancel</Button><Button onClick={applyBulk}>Confirm</Button></DialogFooter>
     </DialogContent></Dialog>
   </div>;

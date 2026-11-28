@@ -43,10 +43,9 @@ export const stageMeta = {
   done: { label: "Done", tone: "border-success/40 bg-success/10 text-success", meaning: "Every payout in this run is transferred and recorded." },
 } as const;
 
-export function eventStatus(event: ScheduledEvent): keyof typeof statusMeta {
-  if (event.closed) return "closed";
-  const c = event.cycles.at(-1);
-  return c ? c.status : "setup";
+export function eventStatus(event: ScheduledEvent, cycle = event.cycles.at(-1)): keyof typeof statusMeta {
+  if (event.closed && cycle === event.cycles.at(-1)) return "closed";
+  return cycle?.status ?? "setup";
 }
 
 export function Pill({ label, tone, tip, className }: { label: string; tone: string; tip: string; className?: string }) {

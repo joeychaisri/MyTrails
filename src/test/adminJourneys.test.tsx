@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
 import AdminDashboard from "@/views/AdminDashboard";
@@ -116,6 +116,39 @@ describe("Admin handoff journeys", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous payout models" }));
     expect(screen.getByTestId("location-search")).toHaveTextContent("workflow=legacy");
     expect(screen.getByRole("heading", { name: /Choose an organizer payout model/i })).toBeInTheDocument();
+  }, 20_000);
+
+  it("keeps the queue, bulk approvals and details on the selected payout cycle", () => {
+    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials"]}><EventsProvider><AdminDashboard /><LocationProbe /></EventsProvider></MemoryRouter>);
+    const growthRow = () => screen.getByRole("row", { name: /Pong Yaeng Trail 2026/i });
+    expect(growthRow()).toHaveTextContent("Awaiting review");
+
+    fireEvent.click(screen.getByRole("button", { name: /7 Oct 2026/ }));
+    expect(screen.queryByRole("button", { name: /^Approve [1-9]/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bank file" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Completed" }));
+    expect(growthRow()).toHaveTextContent("Pay 7 Oct 2026");
+    expect(within(growthRow()).getByText("Paid")).toBeInTheDocument();
+    fireEvent.click(growthRow());
+    expect(screen.getByTestId("location-search")).toHaveTextContent("view=%2Fevent%2Fpong-yaeng%2Foct-2026");
+    expect(screen.getByText("KB-OCT-0087", { exact: false })).toBeInTheDocument();
+  }, 20_000);
+
+  it("keeps November transfers out of the October bank batch after bulk approval", () => {
+    render(<MemoryRouter initialEntries={["/organizer/admin?page=financials"]}><EventsProvider><AdminDashboard /></EventsProvider></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /^Approve [1-9]/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(screen.getByRole("row", { name: /Pong Yaeng Trail 2026/ })).toHaveTextContent("Ready to transfer");
+
+    fireEvent.click(screen.getByRole("button", { name: /7 Oct 2026/ }));
+    expect(screen.queryByRole("button", { name: "Bank file" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Record transfers" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /7 Nov 2026/ }));
+    expect(screen.getByRole("button", { name: "Bank file" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Record transfers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(within(screen.getByRole("row", { name: /Pong Yaeng Trail 2026/ })).getByText("Paid")).toBeInTheDocument();
   }, 20_000);
 
   it("pins and confirms the force-unpublish state", () => {

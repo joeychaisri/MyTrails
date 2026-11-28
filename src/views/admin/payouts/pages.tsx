@@ -27,21 +27,17 @@ const filters = [
 ] as const;
 
 export type BulkKind = "approve" | "record";
-export function cleanForApproval(e: ScheduledEvent) {
-  const c = e.cycles.at(-1);
-  return Boolean(c && !e.closed && ["review", "returned"].includes(c.status) && e.bankVerified && !e.pendingFinancialItems && eventCalculation(e, c.window.cutoffAt).recoveryDueSatang === 0);
-}
-export function readyToRecord(e: ScheduledEvent) { const c = e.cycles.at(-1); return Boolean(c && !e.closed && c.status === "ready"); }
+export type PayoutRow = { e: ScheduledEvent; c: ScheduledCycle; calc: ReturnType<typeof cycleCalc> };
 
-function downloadBankFile(rows: { e: ScheduledEvent; c: ScheduledCycle; amount: number }[], day: string) {
+function downloadBankFile(rows: PayoutRow[], day: string) {
   const header = ["Seq", "Receiving bank / account", "Account name", "Amount (THB)", "Reference", "Event"];
-  const lines = rows.map((r, i) => [String(i + 1), r.e.bankAccount, r.e.organizer, (r.amount / 100).toFixed(2), `MT-${day.replace(/-/g, "")}-${String(i + 1).padStart(2, "0")}`, r.e.name]);
+  const lines = rows.map((r, i) => [String(i + 1), r.e.bankAccount, r.e.organizer, (r.calc.payoutSatang / 100).toFixed(2), `MT-${day.replace(/-/g, "")}-${String(i + 1).padStart(2, "0")}`, r.e.name]);
   const csv = [header, ...lines].map(l => l.map(v => `"${v.replace(/"/g, '""')}"`).join(",")).join("\n");
   const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a"); a.href = url; a.download = `mytrails-bulk-payout-${day}.csv`; a.click(); URL.revokeObjectURL(url);
 }
 
-export function PayoutQueuePage({ events, now, go, onBulk }: { events: ScheduledEvent[]; now: string; go: Go; onBulk: (kind: BulkKind, ids: string[]) => void }) {
+export function PayoutQueuePage({ events, now, go, onBulk }: { events: ScheduledEvent[]; now: string; go: Go; onBulk: (kind: BulkKind, rows: PayoutRow[]) => void }) {
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const exceptions = exceptionsFor(events);
   const attentionIds = new Set(exceptions.filter(x => x.severity !== "info").map(x => x.event.id));
@@ -56,7 +52,7 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
   const paidRun = inRun.filter(x => completedCycle(x.c));
   // Carried over = an earlier payout date that has already passed and is still unpaid. Shown on the current run only.
   const overdue = run === openRun ? allCycles.filter(x => x.c.window.payoutDate < run && x.c.window.payoutDate < today && !completedCycle(x.c) && !x.e.closed) : [];
-  const runEventIds = new Set([...inRun, ...overdue].map(x => x.e.id));
+  const runRows = [...inRun, ...overdue];
   const stage = pendingRun.some(x => x.c.status === "open") ? { label: "Estimate", tone: "border-border bg-muted text-muted-foreground", note: `Still changing until cutoff ${dateTime(pendingRun.find(x => x.c.status === "open")!.c.window.cutoffAt)}` }
     : pendingRun.some(x => ["review", "returned", "recovery"].includes(x.c.status)) ? { label: "Final · to review", tone: "border-warning/50 bg-warning/10 text-warning", note: "Cutoff passed — amounts no longer change" }
     : pendingRun.length ? { label: "Locked", tone: "border-primary/40 bg-primary/10 text-primary", note: "Approved amounts, waiting for transfer" }
@@ -71,16 +67,18 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
   const dueRun = sum(pendingRun, "payoutSatang"), feesRun = sum(pendingRun, "feeToDeductSatang"), dueOverdue = sum(overdue, "payoutSatang");
   const paidAmount = paidRun.reduce((s, x) => s + (x.c.committed?.transferredSatang ?? 0), 0);
   const later = totals.balance - dueRun - feesRun - dueOverdue;
-  const clean = events.filter(e => runEventIds.has(e.id) && cleanForApproval(e)), ready = events.filter(e => runEventIds.has(e.id) && readyToRecord(e));
-  const readyRows = ready.map(e => ({ e, c: e.cycles.at(-1)!, amount: cycleCalc(e, e.cycles.at(-1)).payoutSatang }));
-  const cleanTotal = clean.reduce((s, e) => s + cycleCalc(e, e.cycles.at(-1)).payoutSatang, 0);
-  const readyTotal = readyRows.reduce((s, r) => s + r.amount, 0);
-  const visible = events.filter(e => {
-    if (e.cycles.length && !runEventIds.has(e.id)) return false;
+  const clean = runRows.filter(({ e, c }) => !e.closed && ["review", "returned"].includes(c.status)
+    && e.bankVerified && !e.pendingFinancialItems && eventCalculation(e, c.window.cutoffAt).recoveryDueSatang === 0);
+  const ready = runRows.filter(({ e, c }) => !e.closed && c.status === "ready");
+  const bankRows = ready.filter(({ calc }) => calc.payoutSatang > 0);
+  const cleanTotal = sum(clean, "payoutSatang"), readyTotal = sum(ready, "payoutSatang");
+  const setupRows = events.filter(e => !e.cycles.length).map(e => ({ e, c: undefined, calc: eventCalculation(e) }));
+  const hasAttention = (e: ScheduledEvent, c?: ScheduledCycle) => attentionIds.has(e.id) && c === e.cycles.at(-1);
+  const visible = [...runRows, ...setupRows].filter(({ e, c }) => {
     if (filter === "all") return true;
-    if (filter === "attention") return attentionIds.has(e.id);
+    if (filter === "attention") return hasAttention(e, c);
     const f = filters.find(x => x.id === filter)!;
-    return "match" in f && (f.match as readonly string[]).includes(eventStatus(e));
+    return "match" in f && (f.match as readonly string[]).includes(eventStatus(e, c));
   });
   const upcoming = useMemo(() => {
     const months = ["2026-11", "2026-12", "2027-01"];
@@ -116,25 +114,25 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
         <div className="flex flex-wrap items-center gap-2">{filters.map(f => <Button key={f.id} size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>{f.label}</Button>)}<span className="ml-auto"><StatusGuide /></span></div>
         {(clean.length > 0 || ready.length > 0) && <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 md:grid-cols-2">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">① Approve all clean payouts</p><p className="text-xs text-muted-foreground">{clean.length} events · {money(cleanTotal)} · verified account, no exceptions</p></div>
-            <Button size="sm" disabled={!clean.length} onClick={() => onBulk("approve", clean.map(e => e.id))}>Approve {clean.length}</Button></div>
+            <Button size="sm" disabled={!clean.length} onClick={() => onBulk("approve", clean)}>Approve {clean.length}</Button></div>
           <div className="flex flex-wrap items-center justify-between gap-2 md:border-l md:border-border md:pl-3"><div><p className="text-sm font-semibold">② Transfer in one bank upload</p><p className="text-xs text-muted-foreground">{ready.length} approved · {money(readyTotal)}</p></div>
-            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={!readyRows.some(r => r.amount > 0)} onClick={() => downloadBankFile(readyRows.filter(r => r.amount > 0), now.slice(0, 10))}><Download className="mr-1.5 h-4 w-4" />Bank file</Button>
-              <Button size="sm" disabled={!ready.length} onClick={() => onBulk("record", ready.map(e => e.id))}>Record transfers</Button></div></div>
+            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={!bankRows.length} onClick={() => downloadBankFile(bankRows, now.slice(0, 10))}><Download className="mr-1.5 h-4 w-4" />Bank file</Button>
+              <Button size="sm" disabled={!ready.length} onClick={() => onBulk("record", ready)}>Record transfers</Button></div></div>
         </div>}
       </CardHeader><CardContent className="overflow-x-auto p-0">
         <table className="w-full min-w-[760px] text-sm">
           <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Cycle</th><th className="px-4 py-3 text-right font-medium">Platform fee</th><th className="px-4 py-3 text-right font-medium">Payout</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" />
           </tr></thead>
-          <tbody>{visible.map(e => {
-            const c = e.cycles.at(-1), calc = c ? cycleCalc(e, c) : eventCalculation(e);
+          <tbody>{visible.map(({ e, c, calc }) => {
+            const status = eventStatus(e, c);
             const shown = c?.committed ? { fee: c.committed.feeDeductedSatang, pay: c.committed.transferredSatang } : { fee: calc.feeToDeductSatang, pay: calc.payoutSatang };
-            return <tr key={e.id} className="cursor-pointer border-b border-border transition-colors hover:bg-muted/30" onClick={() => go(`/event/${e.id}`)}>
+            return <tr key={JSON.stringify([e.id, c?.id])} className="cursor-pointer border-b border-border transition-colors hover:bg-muted/30" onClick={() => go(c ? `/event/${e.id}/${c.id}` : `/event/${e.id}`)}>
               <td className="px-4 py-3"><p className="font-semibold">{e.name}</p><p className="text-xs text-muted-foreground">{e.organizer} · {calc.paidParticipants.toLocaleString()} paid runners</p></td>
               <td className="px-4 py-3 text-xs">{c ? <><p className="font-medium">Pay {date(c.window.payoutDate)}</p><p className="text-muted-foreground">Cutoff {date(c.window.cutoffAt)}</p></> : <span className="text-muted-foreground">Day {e.policy.payDay} · not started</span>}</td>
               <td className="px-4 py-3 text-right tabular-nums">{money(shown.fee)}</td>
               <td className="px-4 py-3 text-right font-semibold tabular-nums">{calc.recoveryDueSatang > 0 ? <span className="text-destructive">−{money(calc.recoveryDueSatang)}</span> : money(shown.pay)}</td>
-              <td className="px-4 py-3"><div className="flex items-center gap-1.5"><StatusBadge status={eventStatus(e)} />{attentionIds.has(e.id) && eventStatus(e) !== "failed" && eventStatus(e) !== "recovery" && <AlertTriangle className="h-4 w-4 text-warning" aria-label="Has exception" />}</div></td>
+              <td className="px-4 py-3"><div className="flex items-center gap-1.5"><StatusBadge status={status} />{hasAttention(e, c) && status !== "failed" && status !== "recovery" && <AlertTriangle className="h-4 w-4 text-warning" aria-label="Has exception" />}</div></td>
               <td className="px-4 py-3 text-right"><ArrowRight className="ml-auto h-4 w-4 text-muted-foreground" /></td>
             </tr>;
           })}</tbody>
@@ -270,7 +268,7 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
       <div><button className="text-sm text-muted-foreground hover:text-foreground" onClick={() => go("/queue")}>← Payout queue</button>
         <h2 className="mt-2 text-2xl font-bold">{event.name}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{event.organizer} · Payout day {event.policy.payDay} · {event.bankAccount} {event.bankVerified ? <span className="text-success">· Verified</span> : <span className="text-destructive">· Not verified</span>}</p></div>
-      <StatusBadge status={eventStatus(event)} className="text-sm" />
+      <StatusBadge status={eventStatus(event, cycle)} className="text-sm" />
     </div>
 
     {event.cycles.length > 0 && <div className="flex flex-wrap gap-2">{event.cycles.map(c => <Button key={c.id} size="sm" variant={cycle?.id === c.id ? "default" : "outline"} onClick={() => go(`/event/${event.id}/${c.id}`)}>{date(c.window.payoutDate)}</Button>)}</div>}
