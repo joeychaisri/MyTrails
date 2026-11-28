@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
 import { EMAIL_FROM, notificationEmail, useNotifications } from "@/hooks/data/useNotifications";
@@ -31,7 +31,12 @@ const runner = (over: Partial<RunnerInfo> = {}): RunnerInfo => ({
 });
 
 describe("useNotifications — event lifecycle (seed store)", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-14T05:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
 
   it("derives submitted / rejected / scheduled / payout notifications for org1's seed events", () => {
     const { result } = harness();
