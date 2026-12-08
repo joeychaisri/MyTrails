@@ -15,7 +15,7 @@ import OutboxPage from "./views/organizer/OutboxPage";
 import PublicEventPage from "./views/organizer/PublicEventPage";
 import AdminDashboard from "./views/AdminDashboard";
 import AdminEventReview from "./views/admin/AdminEventReview";
-import RunnerLandingPage from "./views/runner/RunnerLandingPage";
+import RunnerHome from "./views/runner/home/RunnerHome";
 import PongYaengTrailPage from "./views/runner/pyt-landing/PongYaengTrailPage";
 import RegisterFlow from "./views/runner/register/RegisterFlow";
 import LookupPage from "./views/runner/register/LookupPage";
@@ -54,11 +54,11 @@ const App = () => (
         <div className="min-h-screen flex flex-col">
           <Toaster />
           <Sonner />
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || undefined}>
             <div className="flex-grow flex flex-col">
               <Routes>
                 {/* Runner (public) */}
-                <Route path="/" element={<RunnerLandingPage />} />
+                <Route path="/" element={<RunnerHome />} />
                 <Route path="/events/pong-yaeng-trail-2026" element={<PongYaengTrailPage />} />
                 <Route path="/events/:id/preview" element={<PublicEventPage />} />
                 <Route path="/events/:id/register" element={<RegisterFlow />} />

@@ -34,7 +34,12 @@ import { useAuth } from "@/contexts/AuthContext";
 // and so on. Still mock (in-memory + localStorage) — no backend.
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY = "mt_store_v10";
+// Lab previews can shift every seed date forward (VITE_DEMO_SHIFT_DAYS) so the
+// mock catalogue has open / upcoming / finished races again. Unset = no change.
+import { shiftDemoEvents } from "@/lib/demoShift";
+
+const DEMO_SHIFT_DAYS = Number(import.meta.env.VITE_DEMO_SHIFT_DAYS) || 0;
+const STORAGE_KEY = DEMO_SHIFT_DAYS ? `mt_store_v10_shift${DEMO_SHIFT_DAYS}` : "mt_store_v10";
 
 interface StoreShape {
   events: Event[];
@@ -44,7 +49,7 @@ interface StoreShape {
 }
 
 const seedStore = (): StoreShape => ({
-  events: [...mockEvents, ...mockOtherEvents],
+  events: shiftDemoEvents([...mockEvents, ...mockOtherEvents], DEMO_SHIFT_DAYS, import.meta.env.BASE_URL),
   organizers: mockAdminOrganizers,
   settings: mockPlatformSettings,
   registrations: [], // no seed data — runners create these through the flow

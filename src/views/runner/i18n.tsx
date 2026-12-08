@@ -95,6 +95,37 @@ const en = {
     prevYear: "Previous year",
     nextYear: "Next year",
   },
+  rh: {
+    navRaces: "Races", navHow: "How it works", navLookup: "My registration", navOrganizer: "For organizers", navCta: "Find a race",
+    heroEyebrow: "Trail running · Thailand",
+    heroSub: "Every trail race in Thailand, one place to enter.",
+    heroBrowse: "See open races", heroLookup: "Check my registration",
+    statOpen: "Open now", statProvinces: "Provinces", statRange: "Distances", unitRaces: "races", unitKm: "KM",
+    nextLabel: "Next start line", days: "Days", hours: "Hrs", minutes: "Min", seconds: "Sec",
+    openEyebrow: "Registration open", openTitle1: "Pick your ", openTitle2: "start line",
+    openLede: "Only races you can enter today. Prices and places left come straight from each organizer.",
+    searchPlaceholder: "Search race or province…",
+    regionAll: "All regions", regionNorth: "North", regionCentral: "Central", regionSouth: "South",
+    distShort: "Short", distHalf: "Mid", distLong: "Long", distUltra: "Ultra",
+    count_one: "{count} race", count_other: "{count} races",
+    statusOpen: "Open", statusAlmost: "Almost full", statusSold: "Sold out", statusClosed: "Entries closed", statusOngoing: "Race week", statusFinished: "Finished",
+    opens: "Opens {date}",
+    metaElev: "Climb", metaFrom: "From", metaLeft: "Places left",
+    filled: "{sold} of {cap} entered", view: "View race",
+    soonEyebrow: "Not open yet", soonTitle1: "Coming ", soonTitle2: "up",
+    pastEyebrow: "Archive", pastTitle1: "Already ", pastTitle2: "run",
+    noOpenTitle: "Nothing open right now", noOpenBody: "Check the races coming up below — entries open soon.",
+    emptyTitle: "No races match", emptyBody: "Try another region or distance, or clear the search.", reset: "Clear filters",
+    howEyebrow: "How it works", howTitle1: "Enter in ", howTitle2: "3 steps",
+    step1: "Choose race and distance", step1b: "Compare climb, cut-off, price and places left before you commit.",
+    step2: "Fill in runner details", step2b: "One form — emergency contact, shirt size and consent included.",
+    step3: "Pay and get your code", step3b: "Card or PromptPay. You get an MT code to check your status any time.",
+    lookupTitle: "Already entered?", lookupBody: "Use the email you registered with and your MT code to see payment and entry status.",
+    lookupCta: "Check my registration", lookupFine: "No account or password needed.",
+    orgTitle: "Putting on a trail race?", orgBody: "Open entries, take payments and manage your runners from one organizer portal.", orgCta: "Organizer sign in",
+    footTag: "Find, enter and follow trail races across Thailand.",
+    footRunner: "Runners", footOrganizer: "Organizers", footPdpa: "Privacy notice (PDPA)", footRights: "© 2026 My Trails",
+  },
 };
 
 const th: typeof en = {
@@ -179,6 +210,37 @@ const th: typeof en = {
     prevYear: "ปีก่อนหน้า",
     nextYear: "ปีถัดไป",
   },
+  rh: {
+    navRaces: "สนามแข่ง", navHow: "วิธีสมัคร", navLookup: "ใบสมัครของฉัน", navOrganizer: "สำหรับผู้จัด", navCta: "หาสนาม",
+    heroEyebrow: "เทรลรันนิ่ง · ประเทศไทย",
+    heroSub: "ทุกสนามเทรลทั่วไทย สมัครได้ในที่เดียว",
+    heroBrowse: "ดูสนามที่เปิดรับ", heroLookup: "ตรวจใบสมัครของฉัน",
+    statOpen: "เปิดรับสมัคร", statProvinces: "จังหวัด", statRange: "ระยะ", unitRaces: "สนาม", unitKm: "กม.",
+    nextLabel: "สนามถัดไป", days: "วัน", hours: "ชม.", minutes: "นาที", seconds: "วินาที",
+    openEyebrow: "เปิดรับสมัครอยู่", openTitle1: "เลือก", openTitle2: "สนามของคุณ",
+    openLede: "เฉพาะสนามที่สมัครได้วันนี้ ราคาและจำนวนที่ว่างมาจากผู้จัดโดยตรง",
+    searchPlaceholder: "ค้นหาชื่อสนามหรือจังหวัด…",
+    regionAll: "ทุกภาค", regionNorth: "เหนือ", regionCentral: "กลาง", regionSouth: "ใต้",
+    distShort: "ระยะสั้น", distHalf: "ระยะกลาง", distLong: "ระยะไกล", distUltra: "อัลตร้า",
+    count_one: "{count} สนาม", count_other: "{count} สนาม",
+    statusOpen: "เปิดรับสมัคร", statusAlmost: "ใกล้เต็ม", statusSold: "เต็มแล้ว", statusClosed: "ปิดรับสมัคร", statusOngoing: "กำลังแข่ง", statusFinished: "จบแล้ว",
+    opens: "เปิดรับ {date}",
+    metaElev: "ความชันสะสม", metaFrom: "เริ่มต้น", metaLeft: "ที่ว่าง",
+    filled: "สมัครแล้ว {sold} จาก {cap}", view: "ดูสนาม",
+    soonEyebrow: "ยังไม่เปิดรับ", soonTitle1: "สนาม", soonTitle2: "ที่กำลังมา",
+    pastEyebrow: "ย้อนหลัง", pastTitle1: "สนาม", pastTitle2: "ที่จบไปแล้ว",
+    noOpenTitle: "ตอนนี้ยังไม่มีสนามเปิดรับ", noOpenBody: "ดูสนามที่กำลังจะเปิดรับด้านล่างได้เลย",
+    emptyTitle: "ไม่พบสนามที่ตรงเงื่อนไข", emptyBody: "ลองเปลี่ยนภาคหรือระยะ หรือล้างคำค้นหา", reset: "ล้างตัวกรอง",
+    howEyebrow: "วิธีสมัคร", howTitle1: "สมัครจบใน ", howTitle2: "3 ขั้นตอน",
+    step1: "เลือกสนามและระยะ", step1b: "เทียบความชัน เวลาตัดตัว ราคา และที่ว่างก่อนตัดสินใจ",
+    step2: "กรอกข้อมูลนักวิ่ง", step2b: "ฟอร์มเดียวจบ รวมผู้ติดต่อฉุกเฉิน ไซซ์เสื้อ และการยินยอม",
+    step3: "ชำระเงิน รับรหัสใบสมัคร", step3b: "จ่ายด้วยบัตรหรือพร้อมเพย์ แล้วรับรหัส MT ไว้ตรวจสถานะได้ตลอด",
+    lookupTitle: "สมัครไว้แล้ว?", lookupBody: "ใช้อีเมลที่สมัครกับรหัส MT เพื่อดูสถานะการชำระเงินและใบสมัคร",
+    lookupCta: "ตรวจใบสมัครของฉัน", lookupFine: "ไม่ต้องมีบัญชีหรือรหัสผ่าน",
+    orgTitle: "จัดงานเทรลอยู่?", orgBody: "เปิดรับสมัคร รับชำระเงิน และจัดการนักวิ่งได้จากระบบผู้จัดที่เดียว", orgCta: "เข้าสู่ระบบผู้จัด",
+    footTag: "ค้นหา สมัคร และติดตามสนามเทรลทั่วประเทศไทย",
+    footRunner: "นักวิ่ง", footOrganizer: "ผู้จัดงาน", footPdpa: "ประกาศความเป็นส่วนตัว (PDPA)", footRights: "© 2026 My Trails",
+  },
 };
 
 const DICTS: Record<Lang, typeof en> = { en, th };
@@ -198,18 +260,18 @@ interface LangCtx {
 
 const LanguageContext = createContext<LangCtx | null>(null);
 
-function readInitialLang(): Lang {
+function readInitialLang(fallback: Lang = "en"): Lang {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "en" || stored === "th") return stored;
   } catch {
     /* ignore */
   }
-  return "en";
+  return fallback;
 }
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(readInitialLang);
+export function LanguageProvider({ children, defaultLang = "en" }: { children: ReactNode; defaultLang?: Lang }) {
+  const [lang, setLangState] = useState<Lang>(() => readInitialLang(defaultLang));
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);

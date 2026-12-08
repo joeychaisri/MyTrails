@@ -4,6 +4,8 @@ import path from "path";
 import fs from "fs";
 // https://vitejs.dev/config/
 export default defineConfig(({ command, isPreview }) => ({
+  // Lab previews are served from a sub-path (e.g. /mytrails-runner/).
+  base: process.env.VITE_BASE || "/",
   server: {
     host: "::",
     port: 8080,
