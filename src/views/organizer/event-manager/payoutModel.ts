@@ -9,9 +9,12 @@ export const SAMPLE_TODAY = "2025-02-01";
 
 export const orderDate = (o: Order): string => toDateOnly(o.timestamp);
 
-/** Orders whose ticket money was collected — including ones now being refunded. */
+/** Paid through MyTrails (card or PromptPay). Cash, VIP and sponsor seats never pass through the platform. */
+export const paidThroughPlatform = (o: Order): boolean => o.paymentMethod === "Stripe" || o.paymentMethod === "PromptPay";
+
+/** Orders whose ticket money MyTrails collected — including ones now being refunded. Only these reach a payout round. */
 export const paidOrders = (orders: Order[]): Order[] =>
-  orders.filter((o) => COLLECTED_STATUSES.includes(o.status) || (o.refund && o.refund.status !== "cancelled"));
+  orders.filter((o) => paidThroughPlatform(o) && (COLLECTED_STATUSES.includes(o.status) || (o.refund && o.refund.status !== "cancelled")));
 
 export function organizerToday(orders: Order[]): string {
   const real = new Date().toISOString().slice(0, 10);

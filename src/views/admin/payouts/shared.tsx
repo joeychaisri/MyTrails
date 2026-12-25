@@ -77,7 +77,10 @@ export function StatusBadge({ status, className }: { status: keyof typeof status
 }
 
 export function cycleCalc(event: ScheduledEvent, cycle?: ScheduledCycle) {
-  return cycle?.snapshot?.calculation ?? eventCalculation(event, cycle?.window.cutoffAt);
+  // A locked snapshot is only the truth while it is locked. Once an approval is cancelled
+  // (status "returned") the amount to approve is the live figure again, not the old snapshot.
+  const locked = cycle?.snapshot && cycle.status !== "returned";
+  return locked ? cycle.snapshot!.calculation : eventCalculation(event, cycle?.window.cutoffAt);
 }
 
 export interface ExceptionItem {

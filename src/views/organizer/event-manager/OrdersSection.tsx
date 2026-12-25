@@ -56,7 +56,7 @@ import { DistanceChangeCase, DistanceChangeStatus, Event, Order, OrderLogEntry, 
 import { useToast } from "@/hooks/use-toast";
 import { saveCase } from "@/lib/moneyCases";
 import { DistanceChangeDialog, MoneyCasesPanel, RefundDialog, distanceOptions } from "./MoneyActions";
-import { baht, organizerToday } from "./payoutModel";
+import { baht, organizerToday, paidThroughPlatform } from "./payoutModel";
 import { useEventsStore } from "@/contexts/EventsContext";
 import {
   ORDER_STATUS_LABEL,
@@ -128,14 +128,16 @@ interface OrdersSectionProps {
   initialAction?: "refund" | "distance";
 }
 
-// Runner-facing statuses the money actions apply to: paid, and not already refunded.
+// Money actions apply to a paid order that is not already refunded. A refund through the
+// platform also needs the money to have come through the platform (card / PromptPay).
 const canOpenMoneyCase = (o: Order) => COLLECTED_STATUSES.includes(o.status);
+const canRefund = (o: Order) => canOpenMoneyCase(o) && paidThroughPlatform(o) && !o.refund;
 
 const OrdersSection = ({ eventId, event, orders, setOrders, participants, setParticipants, state, initialAction }: OrdersSectionProps) => {
   const { registrations, verifySlip, settings } = useEventsStore();
   const { toast } = useToast();
   const today = organizerToday(orders);
-  const firstEligible = () => orders.find((o) => canOpenMoneyCase(o) && !o.refund && !o.distanceChange) ?? null;
+  const firstEligible = () => orders.find((o) => canRefund(o) && !o.distanceChange) ?? null;
   const [refundOrder, setRefundOrder] = useState<Order | null>(() => (initialAction === "refund" ? firstEligible() : null));
   const [distanceOrder, setDistanceOrder] = useState<Order | null>(() => (initialAction === "distance" ? firstEligible() : null));
   const logTime = () => `${today} 09:00:00`;
@@ -674,9 +676,28 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
                         />
                       </div>
 
+                      {/* History — every money step on this order, newest last */}
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">History</Label>
+                        <ol className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg bg-muted/40 p-3 text-xs">
+                          {o.log.map((entry, i) => (
+                            <li key={i} className="flex justify-between gap-3">
+                              <span><span className="text-muted-foreground">{entry.timestamp.slice(0, 16)}</span> · {entry.description}</span>
+                              {entry.amount !== undefined && <span className="shrink-0 font-medium tabular-nums">{formatCurrency(entry.amount)}</span>}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+
+                      {canOpenMoneyCase(o) && !paidThroughPlatform(o) && (
+                        <p className="rounded-lg border border-dashed border-border p-2 text-xs text-muted-foreground">
+                          Paid outside MyTrails ({o.paymentMethod}). This order is not in your payouts, so a refund is handled by you directly.
+                        </p>
+                      )}
+
                       {/* Actions */}
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-border">
-                        <Button variant="outline" size="sm" className="gap-2" disabled={!canOpenMoneyCase(o) || Boolean(o.refund)} onClick={() => openRefund(o)}>
+                        <Button variant="outline" size="sm" className="gap-2" disabled={!canRefund(o)} onClick={() => openRefund(o)}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Refund
                         </Button>
@@ -804,7 +825,7 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-popover">
-                            <DropdownMenuItem disabled={!canOpenMoneyCase(order) || Boolean(order.refund)} onSelect={() => openRefund(order)}>
+                            <DropdownMenuItem disabled={!canRefund(order)} onSelect={() => openRefund(order)}>
                               <RefreshCw className="mr-2 h-3.5 w-3.5" />
                               Refund
                             </DropdownMenuItem>

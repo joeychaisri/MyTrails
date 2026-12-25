@@ -42,7 +42,7 @@ export const payoutsTitle = (view: string) => {
 const actionLabels: Record<ScheduledAction["type"], string> = {
   "set-schedule": "Set payout day", "generate-cycle": "Open payout round", cutoff: "Run cutoff", submit: "Approve payout", approve: "Approve payout", return: "Send back to operator",
   "confirm-transfer": "Record confirmed bank transfer", "complete-zero": "Complete cycle without transfer", "bank-failed": "Mark transfer as failed", retry: "Retry transfer", "change-bank": "Change receiving account",
-  "verify-bank": "Mark receiving account verified", "add-transaction": "Record financial transaction", "set-closing-state": "Update event status", "close-event": "Close event account",
+  "verify-bank": "Mark receiving account verified", "add-transaction": "Record money received or refunded", "set-closing-state": "Update event status", "close-event": "Close event account",
 };
 
 export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy }: { view: string; go: (path: string) => void; onExceptionCount?: (n: number) => void; onOpenLegacy?: () => void }) {
@@ -110,7 +110,7 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
         onAction={act => request(act, event.id)}
         onAdvancePayoutDate={() => cycle && save({ state, now: new Date(Math.max(Date.parse(now), Date.parse(cycle.window.payoutDate + "T05:00:00Z"))).toISOString() })} />
         : <p className="text-sm text-muted-foreground">Payout record not found. <button className="underline" onClick={() => go("/queue")}>Back to the queue</button></p>;
-      case "repayments": return <RepaymentsPage events={state.events} go={go} />;
+      case "repayments": return <RepaymentsPage events={state.events} go={go} now={now} onAction={request} />;
       case "exceptions": return <ExceptionsPage events={state.events} actor={actor} onAction={request} go={go} />;
       case "statements": return <StatementsPage events={state.events} eventId={a} cycleId={b} go={go} />;
       case "closing": return <ClosingPage events={state.events} eventId={a} actor={actor} now={now} onAction={request} go={go} />;

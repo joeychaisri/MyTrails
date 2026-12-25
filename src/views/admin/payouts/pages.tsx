@@ -329,7 +329,8 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
               <Button variant="outline" className="w-full" onClick={() => go(`/statements/${event.id}/${cycle.id}`)}><FileText className="mr-2 h-4 w-4" />View organizer statement</Button>
               {!event.closed && allDone && (event.eventEnded && eventCalculation(event).cashBalanceSatang <= 0
                 ? <p className="rounded-lg bg-muted p-3 text-xs">No further payouts — event finished and fully paid. <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => go(`/closing/${event.id}`)}>Close the event account →</button></p>
-                : <p className="rounded-lg bg-muted p-3 text-xs">Next payout {following ? date(following.payoutDate) : "—"} · covers money settled until {following ? date(scheduledWindow(following.payoutMonth, following.payDay).cutoffAt) : "—"}. The system opens it automatically — nothing to do now.</p>)}</>}
+                : <p className="rounded-lg bg-muted p-3 text-xs">Next payout {following ? date(following.payoutDate) : "—"} · covers money settled until {following ? date(scheduledWindow(following.payoutMonth, following.payDay).cutoffAt) : "—"}. The system opens it automatically on the real platform.</p>)}
+              {!event.closed && allDone && following && !(event.eventEnded && eventCalculation(event).cashBalanceSatang <= 0) && <Button variant="outline" className="w-full" disabled={!isOp} onClick={() => onAction({ type: "generate-cycle", cycleId: following.payoutDate, payoutMonth: following.payoutMonth, payDay: following.payDay })}>Demo: open the {date(following.payoutDate)} round</Button>}</>}
           </CardContent></Card>
 
           <Card><CardHeader><CardTitle className="text-base">Receiving account</CardTitle></CardHeader><CardContent className="space-y-1 text-sm">
@@ -448,7 +449,18 @@ export function ClosingPage({ events, eventId, actor, now, onAction, go }: { eve
 
 // Refunds made after the money had already gone out. Small ones are netted off the next
 // round; when the next round cannot cover them the organizer has to send the money back.
-export function RepaymentsPage({ events, go }: { events: ScheduledEvent[]; go: Go }) {
+function RepaymentForm({ event, owedSatang, now, onAction }: { event: ScheduledEvent; owedSatang: number; now: string; onAction: (a: ScheduledAction, eventId: string) => void }) {
+  const [amount, setAmount] = useState(String(owedSatang / 100));
+  const satang = Math.round(Number(amount) * 100);
+  const valid = Number.isSafeInteger(satang) && satang > 0 && satang <= owedSatang;
+  return <div className="flex flex-wrap items-end justify-end gap-2">
+    <label className="text-left text-xs text-muted-foreground" htmlFor={`repay-${event.id}`}>Amount received (THB)
+      <Input id={`repay-${event.id}`} type="number" min="1" step="1" value={amount} onChange={e => setAmount(e.target.value)} className="mt-1 h-9 w-36" /></label>
+    <Button size="sm" disabled={!valid} onClick={() => onAction({ type: "add-transaction", transaction: { id: `repay-${event.id}-${Date.now()}`, kind: "repayment", amountSatang: satang, settledAt: now } }, event.id)}>Record repayment</Button>
+  </div>;
+}
+
+export function RepaymentsPage({ events, go, now, onAction }: { events: ScheduledEvent[]; go: Go; now: string; onAction: (a: ScheduledAction, eventId: string) => void }) {
   const rows = events.filter(e => !e.closed).map(e => {
     const calc = eventCalculation(e);
     const lastPaid = e.cycles.filter(c => c.committed && c.committed.transferredSatang > 0).at(-1);
@@ -467,14 +479,14 @@ export function RepaymentsPage({ events, go }: { events: ScheduledEvent[]; go: G
 
     <Card><CardHeader><CardTitle>Repayment required</CardTitle><p className="text-sm text-muted-foreground">Money for these registrations was already transferred. The organizer sends it back, then MyTrails refunds the runners.</p></CardHeader>
       <CardContent className="overflow-x-auto p-0">
-        {owing.length ? <table className="w-full min-w-[720px] text-sm">
+        {owing.length ? <table className="w-full min-w-[860px] text-sm">
           <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Last transfer</th><th className="px-4 py-3 text-right font-medium">Refunded since</th><th className="px-4 py-3 text-right font-medium">Organizer owes</th><th className="px-4 py-3" /></tr></thead>
           <tbody>{owing.map(({ e, calc, lastPaid, refunded }) => <tr key={e.id} className="border-b border-border">
             <td className="px-4 py-3"><p className="font-semibold">{e.name}</p><p className="text-xs text-muted-foreground">{e.organizer} · {e.bankAccount}</p></td>
             <td className="px-4 py-3 text-xs">{lastPaid ? <><p className="font-medium">{money(lastPaid.committed!.transferredSatang)}</p><p className="text-muted-foreground">{date(lastPaid.window.payoutDate)} · {lastPaid.transfer?.reference}</p></> : "—"}</td>
             <td className="px-4 py-3 text-right tabular-nums">{money(refunded)}</td>
             <td className="px-4 py-3 text-right font-semibold tabular-nums text-destructive">{money(calc.recoveryDueSatang)}</td>
-            <td className="px-4 py-3 text-right"><div className="flex justify-end gap-2"><Button size="sm" onClick={() => go(`/closing/${e.id}`)}>Record repayment</Button><Button size="sm" variant="outline" onClick={() => go(`/event/${e.id}`)}>Open payout</Button></div></td>
+            <td className="px-4 py-3 text-right"><div className="flex flex-col items-end gap-2"><RepaymentForm event={e} owedSatang={calc.recoveryDueSatang} now={now} onAction={onAction} /><button className="text-xs text-primary underline-offset-2 hover:underline" onClick={() => go(`/event/${e.id}`)}>Open payout</button></div></td>
           </tr>)}</tbody></table> : <p className="flex items-center gap-2 p-6 text-sm"><CheckCircle2 className="h-4 w-4 text-success" />No organizer owes money.</p>}
       </CardContent></Card>
 
