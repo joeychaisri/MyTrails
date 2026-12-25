@@ -1,6 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import heroImg from "@/assets/hero-trail.webp";
+import HeroFilm from "./HeroFilm";
 import { Button, I, Logo, IconDisc, ProgressBar } from "./RunnerComponents";
 import CalendarView from "./CalendarView";
 import { useRunnerEvents, REGIONS, type RunnerEvent } from "./runnerEvents";
@@ -25,7 +25,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ————— LANGUAGE TOGGLE —————
 
-function LangToggle() {
+function LangToggle({ light = false }: { light?: boolean }) {
   const { lang, setLang } = useLang();
   const item = (l: "en" | "th", label: string) => (
     <button
@@ -34,7 +34,9 @@ function LangToggle() {
       style={{
         background: "none", border: 0, cursor: "pointer", padding: "4px 2px",
         font: `${lang === l ? 600 : 500} 14px/1 var(--mt-font-sans)`,
-        color: lang === l ? "hsl(var(--mt-fg))" : "hsl(var(--mt-fg-muted))",
+        color: light
+          ? (lang === l ? "hsl(var(--mt-fg-onbrand))" : "hsl(0 0% 100% / .65)")
+          : (lang === l ? "hsl(var(--mt-fg))" : "hsl(var(--mt-fg-muted))"),
         transition: "color .15s",
       }}
     >
@@ -44,7 +46,7 @@ function LangToggle() {
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       {item("en", "EN")}
-      <span style={{ color: "hsl(var(--mt-border))", font: "400 13px/1 var(--mt-font-sans)" }}>|</span>
+      <span style={{ color: light ? "hsl(0 0% 100% / .3)" : "hsl(var(--mt-border))", font: "400 13px/1 var(--mt-font-sans)" }}>|</span>
       {item("th", "ไทย")}
     </div>
   );
@@ -55,26 +57,36 @@ function LangToggle() {
 function TopNav({ onCTA }: { onCTA: () => void }) {
   const navigate = useNavigate();
   const { t } = useLang();
+  // Transparent over the full-screen hero film, solid once the page scrolls.
+  const [overHero, setOverHero] = useState(true);
+  useEffect(() => {
+    const onScroll = () => setOverHero(window.scrollY < 48);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const link: React.CSSProperties = {
-    color: "hsl(var(--mt-fg))", font: "500 14px/1 var(--mt-font-sans)",
+    color: overHero ? "hsl(0 0% 100% / .92)" : "hsl(var(--mt-fg))", font: "500 14px/1 var(--mt-font-sans)",
     textDecoration: "none", padding: "8px 4px", transition: "color .15s",
   };
   return (
     <nav style={{
-      position: "sticky", top: 0, zIndex: 50, height: 64,
-      background: "hsl(var(--mt-card) / .85)", backdropFilter: "blur(10px)",
-      borderBottom: "1px solid hsl(var(--mt-border))",
+      position: "fixed", top: 0, left: 0, right: 0, zIndex: 50, height: 64,
+      background: overHero ? "transparent" : "hsl(var(--mt-card) / .85)",
+      backdropFilter: overHero ? "none" : "blur(10px)",
+      borderBottom: overHero ? "1px solid transparent" : "1px solid hsl(var(--mt-border))",
+      transition: "background-color .2s, border-color .2s",
     }}>
-      <div style={{ maxWidth: 1280, margin: "0 auto", height: "100%", padding: "0 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Logo size="sm" />
+      <div className="runner-nav-inner" style={{ maxWidth: 1280, margin: "0 auto", height: "100%", padding: "0 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <Logo size="sm" light={overHero} />
         <div className="runner-nav-links" style={{ display: "flex", alignItems: "center", gap: 28 }}>
           <a href="#events"     style={link}>{t("nav.findEvents")}</a>
           <a href="#categories" style={link}>{t("nav.categories")}</a>
           <a href="#why"        style={link}>{t("nav.why")}</a>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <LangToggle />
-          <Button variant="ghost" size="sm" onClick={() => navigate("/organizer/login")}>{t("nav.login")}</Button>
+          <LangToggle light={overHero} />
+          <Button variant="ghost" size="sm" className="runner-nav-login" style={overHero ? { color: "hsl(var(--mt-fg-onbrand))" } : undefined} onClick={() => navigate("/organizer/login")}>{t("nav.login")}</Button>
           <Button variant="primary" size="sm" onClick={onCTA}>{t("nav.signup")}</Button>
         </div>
       </div>
@@ -93,12 +105,12 @@ function HeroEditorial({ onBrowse, onCalendar }: { onBrowse: () => void; onCalen
     { v: "4.9★", k: "statRating" },
   ];
   return (
-    <section style={{ position: "relative", minHeight: 640, overflow: "hidden", background: "hsl(var(--mt-fg))" }}>
-      <img src={heroImg} alt="" width={1920} height={1080} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.85 }} />
+    <section className="runner-hero" style={{ position: "relative", minHeight: "100svh", overflow: "hidden", background: "hsl(var(--mt-fg))", display: "flex", alignItems: "flex-end" }}>
+      <HeroFilm style={{ opacity: 0.9 }} />
       <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, hsl(220 20% 10% / .85) 0%, hsl(220 20% 10% / .55) 45%, hsl(220 20% 10% / .25) 100%)" }} />
       <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 20% 70%, hsl(24 95% 46% / .18) 0%, transparent 55%)" }} />
 
-      <div style={{ position: "relative", maxWidth: 1280, margin: "0 auto", padding: "120px 32px 64px", color: "#fff" }}>
+      <div className="runner-hero-inner" style={{ position: "relative", width: "100%", maxWidth: 1280, margin: "0 auto", padding: "120px 32px 64px", color: "#fff" }}>
         <div style={{
           display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 14px",
           borderRadius: 9999, background: "hsl(0 0% 100% / .12)", backdropFilter: "blur(8px)",
@@ -124,7 +136,7 @@ function HeroEditorial({ onBrowse, onCalendar }: { onBrowse: () => void; onCalen
           </Button>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, paddingTop: 32, borderTop: "1px solid hsl(0 0% 100% / .15)", maxWidth: 760 }}>
+        <div className="runner-hero-stats" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, paddingTop: 32, borderTop: "1px solid hsl(0 0% 100% / .15)", maxWidth: 760 }}>
           {stats.map((s) => (
             <div key={s.k}>
               <div style={{ font: "700 28px/1 var(--mt-font-sans)", letterSpacing: "-0.02em" }}>{s.v}</div>

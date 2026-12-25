@@ -94,7 +94,7 @@ export const Button: React.FC<ButtonProps> = ({
 // ——— LOGO ———
 type LogoSize = "sm" | "md" | "lg";
 
-export const Logo: React.FC<{ size?: LogoSize }> = ({ size = "md" }) => {
+export const Logo: React.FC<{ size?: LogoSize; light?: boolean }> = ({ size = "md", light = false }) => {
   const cfg = {
     sm: { tile: 28, icon: 16, text: 16, gap: 8 },
     md: { tile: 36, icon: 22, text: 20, gap: 8 },
@@ -111,7 +111,7 @@ export const Logo: React.FC<{ size?: LogoSize }> = ({ size = "md" }) => {
       </div>
       <span style={{
         font: `700 ${cfg.text}px/1 var(--mt-font-sans)`,
-        color: "hsl(var(--mt-fg))", letterSpacing: "-0.01em",
+        color: light ? "hsl(var(--mt-fg-onbrand))" : "hsl(var(--mt-fg))", letterSpacing: "-0.01em", transition: "color .2s",
       }}>
         My Trails
       </span>
