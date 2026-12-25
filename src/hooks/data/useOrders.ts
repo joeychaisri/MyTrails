@@ -61,16 +61,20 @@ const registrationToOrder = (reg: Registration, event?: Event): Order => {
   };
 };
 
+// Pure builder shared by the hook and by code that needs an event's orders outside React state
+// (e.g. payout notifications).
+export function ordersForEvent(eventId: string | undefined, registrations: Registration[], events: Event[]): Order[] {
+  const event = events.find((e) => e.id === eventId);
+  const derived = registrations
+    .filter((r) => r.eventId === eventId)
+    .map((r) => registrationToOrder(r, event));
+  return [...derived, ...mockOrders];
+}
+
 // Registrations of the event (any status) come first (live, from the store);
 // legacy mock rows follow so existing screens/stories stay populated.
 export function useOrders(eventId?: string): DataResult<Order[]> {
   const { registrations, events } = useEventsStore();
-  const data = useMemo(() => {
-    const event = events.find((e) => e.id === eventId);
-    const derived = registrations
-      .filter((r) => r.eventId === eventId)
-      .map((r) => registrationToOrder(r, event));
-    return [...derived, ...mockOrders];
-  }, [registrations, events, eventId]);
+  const data = useMemo(() => ordersForEvent(eventId, registrations, events), [registrations, events, eventId]);
   return { data, isLoading: false, error: null };
 }

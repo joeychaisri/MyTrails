@@ -1,5 +1,8 @@
 import { useMemo } from "react";
 import { useEventsStore } from "@/contexts/EventsContext";
+import { applyCases } from "@/lib/moneyCases";
+import { ordersForEvent } from "./useOrders";
+import { baht, dayMonth, eventRounds, shortDate } from "@/views/organizer/event-manager/payoutModel";
 
 // In-app notifications for the ORGANIZER side, derived on the fly from the
 // shared store (events + registrations) — nothing is persisted, so this works
@@ -11,8 +14,10 @@ export type NotificationKind =
   | "event_submitted" // pending_review — waiting on the platform
   | "event_rejected" // changes requested (with the admin's reason)
   | "event_scheduled" // approved, goes live automatically at publishAt
-  | "payout_payable" // event money ready to transfer
-  | "payout_paid" // transfer done
+  | "payout_transferred" // a 10th / 25th payout round was transferred
+  | "payout_scheduled" // the next round's amount is final and waiting for its date
+  | "refund_update" // a refund the organizer approved moved a step
+  | "distance_update" // a distance change is waiting for payment / was completed
   | "registration_confirmed" // a runner's seat is confirmed
   | "slip_pending"; // a PromptPay slip waits in the verification queue
 
@@ -37,7 +42,8 @@ const fmtDate = (s: string) =>
 const snippet = (s: string, max = 90) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 export function useNotifications(organizerId: string | null): Notification[] {
-  const { events, registrations } = useEventsStore();
+  const { events, registrations, settings } = useEventsStore();
+  const payoutDays = settings.fee.payoutDays;
 
   return useMemo(() => {
     if (!organizerId) return [];
@@ -74,25 +80,51 @@ export function useNotifications(organizerId: string | null): Notification[] {
           // Approval time isn't stored — the submission date is the best we have.
           at: e.submittedDate,
         });
-      if (e.payoutStatus === "payable")
-        list.push({
-          id: `evt-${e.id}-payout-payable`,
-          kind: "payout_payable",
-          title: "Payout ready to transfer",
-          body: `"${e.title}" — your net payout is ready on the platform side.`,
-          eventId: e.id,
-          // Money turns payable once the event (and hold window) is over.
-          at: e.endDate,
-        });
-      if (e.payoutStatus === "paid")
-        list.push({
-          id: `evt-${e.id}-payout-paid`,
-          kind: "payout_paid",
-          title: "Payout paid",
-          body: `"${e.title}" — the net payout was transferred${e.payoutDate ? ` on ${fmtDate(e.payoutDate)}` : ""}.`,
-          eventId: e.id,
-          at: e.payoutDate,
-        });
+      // Payout rounds (10th and 25th) for events that are selling.
+      if (e.status === "live" && e.sold > 0) {
+        const orders = applyCases(ordersForEvent(e.id, registrations, events), e.id);
+        const { rounds, next } = eventRounds(orders, payoutDays);
+        const last = rounds.filter((r) => r.status === "transferred" && r.amount > 0).at(-1);
+        if (last)
+          list.push({
+            id: `evt-${e.id}-payout-${last.payoutDate}`,
+            kind: "payout_transferred",
+            title: `Payout transferred — ${baht(last.amount)}`,
+            body: `"${e.title}" — ${baht(last.amount)} for sales ${dayMonth(last.periodStart)}–${dayMonth(last.periodEnd)} was transferred on ${shortDate(last.payoutDate)}.`,
+            eventId: e.id,
+            at: last.payoutDate,
+          });
+        if (next?.status === "scheduled" && next.amount > 0)
+          list.push({
+            id: `evt-${e.id}-payout-next-${next.payoutDate}`,
+            kind: "payout_scheduled",
+            title: `Next payout ${dayMonth(next.payoutDate)} — ${baht(next.amount)}`,
+            body: `"${e.title}" — ${baht(next.amount)} will be transferred on ${shortDate(next.payoutDate)}. The amount is final.`,
+            eventId: e.id,
+            at: next.periodEnd,
+          });
+        for (const o of orders) {
+          if (o.refund && o.refund.status !== "cancelled")
+            list.push({
+              id: `evt-${e.id}-refund-${o.id}-${o.refund.status}`,
+              kind: "refund_update",
+              title: { link_sent: "Refund link sent — waiting for the runner", runner_confirmed: "Runner confirmed the refund", refunded: "Refund completed" }[o.refund.status],
+              body: `${o.buyerName} · ${baht(o.refund.amount)} · "${e.title}"${o.refund.deductFromRound ? ` — deducted from your ${dayMonth(o.refund.deductFromRound)} payout` : ""}.`,
+              eventId: e.id,
+              at: o.refund.approvedAt.slice(0, 10),
+            });
+          const d = o.distanceChange;
+          if (d && (d.status === "awaiting_payment" || d.status === "completed"))
+            list.push({
+              id: `evt-${e.id}-distance-${o.id}-${d.status}`,
+              kind: "distance_update",
+              title: d.status === "completed" ? "Distance changed" : "Waiting for the runner to pay the difference",
+              body: `${o.buyerName} · ${d.from} → ${d.to}${d.difference > 0 ? ` · ${baht(d.difference)}` : ""} · "${e.title}".`,
+              eventId: e.id,
+              at: d.createdAt.slice(0, 10),
+            });
+        }
+      }
     }
 
     for (const r of registrations) {
@@ -127,7 +159,7 @@ export function useNotifications(organizerId: string | null): Notification[] {
       if (!b.at) return -1;
       return b.at.localeCompare(a.at);
     });
-  }, [events, registrations, organizerId]);
+  }, [events, registrations, organizerId, payoutDays]);
 }
 
 // The mock email behind a notification — what the outbox page previews.
@@ -163,17 +195,29 @@ export function notificationEmail(n: Notification): { subject: string; preheader
         preheader: n.body,
         bodyLines: ["Great news!", n.body, "No action needed — it will go live automatically.", signoff],
       };
-    case "payout_payable":
+    case "payout_transferred":
       return {
-        subject: "Your payout is ready to transfer",
+        subject: n.title,
         preheader: n.body,
-        bodyLines: ["Hi there,", n.body, "You'll get another email once the transfer is made.", signoff],
+        bodyLines: ["Hi there,", n.body, "The statement for this round is attached. Service fees are paid by runners, so nothing was deducted.", signoff],
       };
-    case "payout_paid":
+    case "payout_scheduled":
       return {
-        subject: "Your payout has been paid",
+        subject: n.title,
         preheader: n.body,
-        bodyLines: ["Hi there,", n.body, "Check your payout account for the transfer.", signoff],
+        bodyLines: ["Hi there,", n.body, "Nothing to do — the transfer goes to your payout account on that date.", signoff],
+      };
+    case "refund_update":
+      return {
+        subject: n.title,
+        preheader: n.body,
+        bodyLines: ["Hi there,", n.body, "Follow it in your event's Orders → Refunds and distance changes.", signoff],
+      };
+    case "distance_update":
+      return {
+        subject: n.title,
+        preheader: n.body,
+        bodyLines: ["Hi there,", n.body, "The distance switches as soon as the runner pays through the link.", signoff],
       };
     case "registration_confirmed":
       return {

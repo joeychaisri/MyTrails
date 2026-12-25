@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useMemo, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -52,7 +52,11 @@ import { DateRange } from "react-day-picker";
 import { format } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Order, Participant, OrderStatus, PaymentMethod } from "@/data/mockData";
+import { DistanceChangeCase, DistanceChangeStatus, Event, Order, OrderLogEntry, Participant, OrderStatus, PaymentMethod, RefundCase, RefundCaseStatus } from "@/data/mockData";
+import { useToast } from "@/hooks/use-toast";
+import { saveCase } from "@/lib/moneyCases";
+import { DistanceChangeDialog, MoneyCasesPanel, RefundDialog, distanceOptions } from "./MoneyActions";
+import { baht, organizerToday } from "./payoutModel";
 import { useEventsStore } from "@/contexts/EventsContext";
 import {
   ORDER_STATUS_LABEL,
@@ -82,6 +86,8 @@ export function useOrdersSectionState() {
   const [orderCategoryFilter, setOrderCategoryFilter] = useState("all");
   const [orderTicketFilter, setOrderTicketFilter] = useState("all");
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  // Another section (e.g. Participants → "Change distance") can ask Orders to open a money dialog.
+  const [moneyRequest, setMoneyRequest] = useState<{ kind: "refund" | "distance"; orderId: string } | null>(null);
   return {
     orderFilter, setOrderFilter,
     orderSearch, setOrderSearch,
@@ -93,6 +99,7 @@ export function useOrdersSectionState() {
     orderCategoryFilter, setOrderCategoryFilter,
     orderTicketFilter, setOrderTicketFilter,
     selectedOrderIds, setSelectedOrderIds,
+    moneyRequest, setMoneyRequest,
   };
 }
 
@@ -111,14 +118,83 @@ const openSlip = async (dataUrl: string) => {
 
 interface OrdersSectionProps {
   eventId: string;
+  event?: Event;
   orders: Order[];
   setOrders: Dispatch<SetStateAction<Order[]>>;
   participants: Participant[];
+  setParticipants?: Dispatch<SetStateAction<Participant[]>>;
   state: OrdersSectionState;
+  /** Catalog pins: open a money dialog on the first eligible order. */
+  initialAction?: "refund" | "distance";
 }
 
-const OrdersSection = ({ eventId, orders, setOrders, participants, state }: OrdersSectionProps) => {
-  const { registrations, verifySlip } = useEventsStore();
+// Runner-facing statuses the money actions apply to: paid, and not already refunded.
+const canOpenMoneyCase = (o: Order) => COLLECTED_STATUSES.includes(o.status);
+
+const OrdersSection = ({ eventId, event, orders, setOrders, participants, setParticipants, state, initialAction }: OrdersSectionProps) => {
+  const { registrations, verifySlip, settings } = useEventsStore();
+  const { toast } = useToast();
+  const today = organizerToday(orders);
+  const firstEligible = () => orders.find((o) => canOpenMoneyCase(o) && !o.refund && !o.distanceChange) ?? null;
+  const [refundOrder, setRefundOrder] = useState<Order | null>(() => (initialAction === "refund" ? firstEligible() : null));
+  const [distanceOrder, setDistanceOrder] = useState<Order | null>(() => (initialAction === "distance" ? firstEligible() : null));
+  const logTime = () => `${today} 09:00:00`;
+  const patchOrder = (id: string, patch: Partial<Order>, entry?: OrderLogEntry) =>
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch, log: entry ? [...o.log, entry] : o.log } : o)));
+
+  const submitRefund = (order: Order, refund: RefundCase) => {
+    const withPrev = { ...refund, previousStatus: order.status };
+    patchOrder(order.id, { refund: withPrev, status: "pending_refund" }, { timestamp: logTime(), type: "refund_request", description: `อนุมัติคืนเงิน ${refund.percent}% · ส่งลิงก์ให้นักวิ่งแล้ว`, amount: refund.amount, actor: "Organizer" });
+    saveCase(eventId, order.id, { refund: withPrev });
+    setRefundOrder(null);
+    toast({ title: "Refund link sent", description: `${order.buyerName} · ${baht(refund.amount)} · waiting for the runner to confirm.` });
+  };
+  const setRefundStatus = (order: Order, status: RefundCaseStatus) => {
+    const refund = { ...order.refund!, status };
+    const orderStatus: OrderStatus = status === "refunded" ? "refunded" : status === "cancelled" ? (order.refund!.previousStatus ?? "complete_wait_receipt") : "pending_refund";
+    const text = { runner_confirmed: "นักวิ่งยืนยันขอคืนเงินผ่านลิงก์", refunded: "การเงินคืนเงินให้นักวิ่งแล้ว", cancelled: "ยกเลิกคำขอคืนเงิน", link_sent: "ส่งลิงก์ให้นักวิ่ง" }[status];
+    patchOrder(order.id, { refund, status: orderStatus }, { timestamp: logTime(), type: status === "refunded" ? "payment" : "refund_request", description: text, amount: status === "refunded" ? refund.amount : undefined });
+    saveCase(eventId, order.id, { refund });
+  };
+  const applyDistance = (order: Order, change: DistanceChangeCase) => {
+    // Participants use short labels ("50K"); match on the leading distance number.
+    const km = change.to.match(/\d+/)?.[0];
+    setParticipants?.((prev) => prev.map((p) => (p.email === order.buyerEmail ? { ...p, distance: km && prev.some((x) => x.distance === `${km}K`) ? `${km}K` : change.to } : p)));
+  };
+  const submitDistance = (order: Order, change: DistanceChangeCase) => {
+    const done = change.status === "completed";
+    patchOrder(order.id, { distanceChange: change, ...(done ? { category: change.to, amount: change.toPrice } : {}) }, {
+      timestamp: logTime(), type: "distance_change", actor: "Organizer",
+      description: done ? `เปลี่ยนระยะ ${change.from} → ${change.to}` : `ขอเปลี่ยนระยะ ${change.from} → ${change.to} · ส่งลิงก์จ่ายส่วนต่างแล้ว`,
+      amount: change.difference > 0 ? change.difference : undefined,
+    });
+    saveCase(eventId, order.id, { distanceChange: change });
+    if (done) applyDistance(order, change);
+    setDistanceOrder(null);
+    toast(done
+      ? { title: "Distance changed", description: `${order.buyerName} is now on ${change.to}.` }
+      : { title: "Payment link created", description: `${order.buyerName} pays ${baht(change.difference)} to move to ${change.to}.` });
+  };
+  const setDistanceStatus = (order: Order, status: DistanceChangeStatus) => {
+    const change = { ...order.distanceChange!, status };
+    const done = status === "completed";
+    patchOrder(order.id, { distanceChange: change, ...(done ? { category: change.to, amount: change.toPrice } : {}) }, {
+      timestamp: logTime(), type: done ? "payment" : "distance_change",
+      description: done ? `นักวิ่งจ่ายส่วนต่างแล้ว · เปลี่ยนเป็น ${change.to}` : "ลิงก์จ่ายส่วนต่างหมดอายุ · ยังอยู่ระยะเดิม",
+      amount: done ? change.difference : undefined,
+    });
+    saveCase(eventId, order.id, { distanceChange: change });
+    if (done) applyDistance(order, change);
+  };
+  useEffect(() => {
+    const req = state.moneyRequest;
+    if (!req) return;
+    const target = orders.find((o) => o.id === req.orderId);
+    if (target) (req.kind === "refund" ? setRefundOrder : setDistanceOrder)(target);
+    state.setMoneyRequest(null);
+  }, [state, orders]);
+  const openRefund = (o: Order) => { state.setSelectedOrder(null); setRefundOrder(o); };
+  const openDistance = (o: Order) => { state.setSelectedOrder(null); setDistanceOrder(o); };
   const slipQueue = useMemo(
     () => registrations.filter((r) => r.eventId === eventId && r.status === "awaiting_verification"),
     [registrations, eventId]
@@ -600,11 +676,11 @@ const OrdersSection = ({ eventId, orders, setOrders, participants, state }: Orde
 
                       {/* Actions */}
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-border">
-                        <Button variant="outline" size="sm" className="gap-2">
+                        <Button variant="outline" size="sm" className="gap-2" disabled={!canOpenMoneyCase(o) || Boolean(o.refund)} onClick={() => openRefund(o)}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Refund
                         </Button>
-                        <Button variant="outline" size="sm" className="gap-2">
+                        <Button variant="outline" size="sm" className="gap-2" disabled={!canOpenMoneyCase(o) || o.distanceChange?.status === "awaiting_payment"} onClick={() => openDistance(o)}>
                           <ArrowRightLeft className="h-3.5 w-3.5" />
                           Change distance
                         </Button>
@@ -626,6 +702,10 @@ const OrdersSection = ({ eventId, orders, setOrders, participants, state }: Orde
                 </Dialog>
               );
             })()}
+
+            <MoneyCasesPanel orders={orders} onRefundStatus={setRefundStatus} onDistanceStatus={setDistanceStatus} />
+            {refundOrder && <RefundDialog order={refundOrder} today={today} payoutDays={settings.fee.payoutDays} onClose={() => setRefundOrder(null)} onSubmit={submitRefund} />}
+            {distanceOrder && <DistanceChangeDialog order={distanceOrder} today={today} options={distanceOptions(event, orders)} onClose={() => setDistanceOrder(null)} onSubmit={submitDistance} />}
 
             {/* Table */}
             <div className="rounded-xl border border-border bg-card shadow-card overflow-x-auto">
@@ -724,12 +804,12 @@ const OrdersSection = ({ eventId, orders, setOrders, participants, state }: Orde
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-popover">
-                            <DropdownMenuItem>
+                            <DropdownMenuItem disabled={!canOpenMoneyCase(order) || Boolean(order.refund)} onSelect={() => openRefund(order)}>
                               <RefreshCw className="mr-2 h-3.5 w-3.5" />
                               Refund
                             </DropdownMenuItem>
-                            <DropdownMenuItem>
-                              <ChevronDown className="mr-2 h-3.5 w-3.5" />
+                            <DropdownMenuItem disabled={!canOpenMoneyCase(order) || order.distanceChange?.status === "awaiting_payment"} onSelect={() => openDistance(order)}>
+                              <ArrowRightLeft className="mr-2 h-3.5 w-3.5" />
                               Change distance
                             </DropdownMenuItem>
                             <DropdownMenuItem>

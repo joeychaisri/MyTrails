@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/select";
 import { PaymentInfo } from "@/data/mockData";
 import { Landmark } from "lucide-react";
+import { useEventsStore } from "@/contexts/EventsContext";
+import { payoutDaysLabel } from "@/lib/platformFee";
 
 interface PaymentModalProps {
   open: boolean;
@@ -39,6 +41,7 @@ const banks = [
 ];
 
 const PaymentModal = ({ open, onOpenChange, paymentInfo, onSave }: PaymentModalProps) => {
+  const { settings } = useEventsStore();
   const [formData, setFormData] = useState(paymentInfo);
   // Re-sync when the saved info changes (e.g. arrives via async hydration) —
   // useState only seeds once, so without this the form shows stale data.
@@ -67,6 +70,10 @@ const PaymentModal = ({ open, onOpenChange, paymentInfo, onSave }: PaymentModalP
           <p className="text-center text-sm text-muted-foreground">
             Enter the bank account where you'll receive ticket-sale payouts.
           </p>
+          <div className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Paid on the {payoutDaysLabel(settings.fee)} of every month</p>
+            <p className="mt-1">You receive the full ticket price while registration is open. Changing this account pauses the next payout until the new account is verified.</p>
+          </div>
 
           <div className="space-y-4">
             <div className="space-y-2">

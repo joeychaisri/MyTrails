@@ -169,6 +169,8 @@ export interface RefundCase {
   afterPayout: boolean;
   /** Payout round (YYYY-MM-DD) the refund is deducted from. */
   deductFromRound?: string;
+  /** Order status before the refund was opened — restored if the request is cancelled. */
+  previousStatus?: OrderStatus;
 }
 
 // Distance change is a money action, separate from editing runner details: the organizer

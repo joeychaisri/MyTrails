@@ -64,9 +64,11 @@ interface ParticipantsSectionProps {
   participants: Participant[];
   setParticipants: Dispatch<SetStateAction<Participant[]>>;
   state: ParticipantsSectionState;
+  /** Distance is a money action — the hub opens it on the runner's order in Orders. */
+  onChangeDistance?: (participant: Participant) => void;
 }
 
-const ParticipantsSection = ({ eventId, participants, setParticipants, state }: ParticipantsSectionProps) => {
+const ParticipantsSection = ({ eventId, participants, setParticipants, state, onChangeDistance }: ParticipantsSectionProps) => {
   const {
     participantFilter, setParticipantFilter,
     participantSearch, setParticipantSearch,
@@ -365,14 +367,17 @@ const ParticipantsSection = ({ eventId, participants, setParticipants, state }: 
                     </div>
                     <div className="space-y-1.5">
                       <Label>Distance</Label>
-                      <Select value={editForm.distance} onValueChange={(v) => setEditForm({ ...editForm, distance: v })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent className="bg-popover">
-                          <SelectItem value="100K">100K</SelectItem>
-                          <SelectItem value="50K">50K</SelectItem>
-                          <SelectItem value="25K">25K</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-input bg-muted/40 px-3 text-sm">
+                        <span className="font-medium">{editForm.distance}</span>
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                          onClick={() => { const p = editingParticipant; setEditingParticipant(null); setEditForm(null); if (p) onChangeDistance?.(p); }}
+                        >
+                          Change distance
+                        </button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">Changing distance affects payment, so it is done from the runner's order.</p>
                     </div>
                     <div className="space-y-1.5">
                       <Label>Full Name</Label>

@@ -59,7 +59,8 @@ const DashboardView = ({
     if (n.kind === "event_rejected") return navigate(`${base}/edit`);
     if (n.kind === "event_scheduled") return navigate(`${base}/overview3`);
     if (n.kind === "registration_confirmed") return navigate(`${base}/participants`);
-    navigate(`${base}/orders`); // payout_payable, payout_paid, slip_pending
+    if (n.kind === "payout_transferred" || n.kind === "payout_scheduled") return navigate(`${base}/payouts`);
+    navigate(`${base}/orders`); // refund_update, distance_update, slip_pending
   };
   const { data: organizerAccount } = useOrganizerProfile();
   const store = useEventsStore();

@@ -44,7 +44,7 @@ describe("useNotifications — event lifecycle (seed store)", () => {
     expect(kinds).toContain("event_submitted"); // event 2 pending_review
     expect(kinds).toContain("event_rejected"); // event 5 rejected
     expect(kinds).toContain("event_scheduled"); // event 4 scheduled
-    expect(kinds).toContain("payout_payable"); // event 1 payoutStatus payable
+    expect(kinds).toContain("payout_transferred"); // event 1 is live and selling: 25 Jan round went out
   });
 
   it("carries the rejection reason snippet and the publish date in titles/bodies", () => {
@@ -57,14 +57,15 @@ describe("useNotifications — event lifecycle (seed store)", () => {
     expect(scheduled?.title).toContain("15 Oct 2026"); // event 4 publishAt
   });
 
-  it("reflects store transitions: paying a payable event yields a payout_paid notification", () => {
+  it("announces the transferred round and the next scheduled one (10th / 25th)", () => {
     const { result } = harness();
-    act(() => result.current.store.markPayoutPaid("1"));
-    const paid = result.current.notifications.find((n) => n.kind === "payout_paid");
-    expect(paid).toBeDefined();
-    expect(paid?.eventId).toBe("1");
-    // …and payable for that event is gone (status moved on).
-    expect(result.current.notifications.some((n) => n.kind === "payout_payable" && n.eventId === "1")).toBe(false);
+    const forEvent1 = result.current.notifications.filter((n) => n.eventId === "1");
+    const transferred = forEvent1.find((n) => n.kind === "payout_transferred");
+    expect(transferred?.body).toContain("25 Jan 2025");
+    const next = forEvent1.find((n) => n.kind === "payout_scheduled");
+    expect(next?.title).toContain("Next payout 10 Feb");
+    // The after-event single payout notifications are gone with the old model.
+    expect(result.current.notifications.some((n) => (n.kind as string).startsWith("payout_pa"))).toBe(false);
   });
 
   it("scopes to the given organizer and returns [] when logged out", () => {

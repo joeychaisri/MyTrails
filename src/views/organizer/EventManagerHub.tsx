@@ -23,6 +23,7 @@ import {
   Hash,
   Receipt,
   Sparkles,
+  Landmark,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -39,16 +40,19 @@ import { useEventStats } from "@/hooks/data/useEventStats";
 import { useOverviewSectionState } from "./event-manager/OverviewSection";
 import OverviewNewSection from "./event-manager/OverviewNewSection";
 import OrdersSection, { useOrdersSectionState } from "./event-manager/OrdersSection";
+import PayoutsSection from "./event-manager/PayoutsSection";
+import { applyCases } from "@/lib/moneyCases";
 import BibSection, { useBibSectionState } from "./event-manager/BibSection";
 import ParticipantsSection, { useParticipantsSectionState } from "./event-manager/ParticipantsSection";
 import PromotionsSection, { usePromotionsSectionState } from "./event-manager/PromotionsSection";
 
-type HubSection = "overview3" | "orders" | "orders2" | "participants" | "bib" | "promotions" | "broadcast";
+type HubSection = "overview3" | "orders" | "orders2" | "payouts" | "participants" | "bib" | "promotions" | "broadcast";
 
 const sidebarItems: { id: HubSection; label: string; icon: typeof BarChart3 }[] = [
   { id: "overview3", label: "Race Operations (New)", icon: Sparkles },
   { id: "orders", label: "Orders (Finance)", icon: DollarSign },
   { id: "orders2", label: "Order (Direction 2)", icon: Receipt },
+  { id: "payouts", label: "Payouts", icon: Landmark },
   { id: "participants", label: "Participants", icon: Users },
   { id: "bib", label: "BIB Assignment", icon: Hash },
   { id: "promotions", label: "Promotions", icon: Tag },
@@ -94,7 +98,8 @@ const HubBody = () => {
 
   // Shared domain data — lives at the hub so it persists across section switches
   const [participants, setParticipants] = useState<Participant[]>(liveParticipants);
-  const [orders, setOrders] = useState<Order[]>(liveOrders);
+  // Refund / distance cases opened earlier are stored per event and put back onto the orders.
+  const [orders, setOrders] = useState<Order[]>(() => applyCases(liveOrders, id ?? ""));
   const [discountCodes, setDiscountCodes] = useState<DiscountCode[]>(initialDiscountCodes);
 
   // Store registrations live-update the hub copies: rows derived from the store
@@ -117,7 +122,10 @@ const HubBody = () => {
         .filter((o) => o.registrationId)
         .map((d) => {
           const old = prev.find((o) => o.id === d.id);
-          return old ? { ...d, note: old.note } : d; // store wins on status, keep local notes
+          if (!old) return d;
+          // Store wins on status; keep local notes and any open refund / distance case.
+          const hasCase = old.refund || old.distanceChange;
+          return hasCase ? { ...d, note: old.note, refund: old.refund, distanceChange: old.distanceChange, status: old.refund ? old.status : d.status, category: old.category, amount: old.amount } : { ...d, note: old.note };
         });
       return [...derived, ...legacy];
     });
@@ -177,12 +185,17 @@ const HubBody = () => {
         return (
           <OrdersSection
             eventId={event.id}
+            event={event}
             orders={orders}
             setOrders={setOrders}
             participants={participants}
+            setParticipants={setParticipants}
             state={ordersState}
           />
         );
+
+      case "payouts":
+        return <PayoutsSection event={event} orders={orders} onOpenOrders={() => navigate(`/organizer/events/${id}/orders`)} />;
 
       case "bib":
         return (
@@ -200,6 +213,15 @@ const HubBody = () => {
             participants={participants}
             setParticipants={setParticipants}
             state={participantsState}
+            onChangeDistance={(p) => {
+              const order = orders.find((o) => o.buyerEmail === p.email) ?? orders.find((o) => o.buyerName === p.name);
+              if (!order) {
+                toast({ title: "No order found for this runner", description: "Open Orders (Finance) and use Change distance on the runner's order." });
+                return;
+              }
+              ordersState.setMoneyRequest({ kind: "distance", orderId: order.id });
+              navigate(`/organizer/events/${id}/orders`);
+            }}
           />
         );
 
