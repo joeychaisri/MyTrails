@@ -4,6 +4,8 @@ import path from "path";
 import fs from "fs";
 // https://vitejs.dev/config/
 export default defineConfig(({ command, isPreview }) => ({
+  // Previews can be served from a sub-path (VITE_BASE=/some-path/); default is the site root.
+  base: process.env.VITE_BASE || "/",
   server: {
     host: "::",
     port: 8080,

@@ -155,7 +155,17 @@
   --mt-shadow-card: 0 1px 3px 0 rgba(0,0,0,.05), 0 1px 2px -1px rgba(0,0,0,.05);
   --mt-shadow-elevated: 0 10px 15px -3px rgba(0,0,0,.08), 0 4px 6px -4px rgba(0,0,0,.05);
   --mt-gradient-hero: linear-gradient(135deg, hsl(24 95% 46%) 0%, hsl(16 90% 40%) 100%);
+  --mt-text-display: clamp(2.75rem, 7.5vw, 6rem); /* 44px → 96px, hero headline only */
   --mt-font-sans: "Inter", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Display — the one size above the 12–36px scale. Hero headlines only (one per page). */
+.mt-display {
+  font-family: var(--mt-font-sans);
+  font-weight: 700;
+  font-size: var(--mt-text-display);
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 .mt-eyebrow {

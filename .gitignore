@@ -36,3 +36,6 @@ dist-supabase/
 
 # runtime state (board notifier checkpoint)
 data/
+
+# hero film videos are large; keep them out of git (posters .webp are tracked)
+public/hero-film/*.mp4

@@ -1,0 +1,48 @@
+/* Pong Yaeng Trail event landing.
+   Only "text on media" recipes live here; every colour is a DS token with an alpha.
+   Everything else on the page is Tailwind + shadcn primitives. */
+
+/* Dark surfaces: flip the shared Logo's wordmark to the on-dark colour. */
+.pyt-nav-clear,
+.pyt-footer { --mt-fg: var(--primary-foreground); }
+
+/* Hero: scrim keeps white type readable over any video frame. */
+.pyt-hero { background: hsl(var(--foreground)); }
+.pyt-hero-scrim {
+  background: linear-gradient(
+    180deg,
+    hsl(var(--foreground) / .6) 0%,
+    hsl(var(--foreground) / .1) 30%,
+    hsl(var(--foreground) / .45) 65%,
+    hsl(var(--foreground) / .92) 100%
+  );
+}
+
+/* Frosted control on media / dark surfaces. */
+.pyt-ds .pyt-glass {
+  background: hsl(var(--primary-foreground) / .1);
+  border: 1px solid hsl(var(--primary-foreground) / .2);
+  backdrop-filter: blur(10px);
+}
+.pyt-ds .pyt-glass:hover { background: hsl(var(--primary-foreground) / .18); }
+.pyt-hairline { border-color: hsl(var(--primary-foreground) / .18); }
+
+/* Highlighted card / step. */
+.pyt-featured { background: hsl(var(--mt-brand-tint)); }
+
+/* Course map. */
+.pyt-map { background: hsl(var(--foreground)); }
+.pyt-map-bg {
+  background: url("https://images.unsplash.com/photo-1524661135-423995f22d0b?w=1200&q=80") center / cover;
+  filter: saturate(.5) brightness(.6);
+}
+.pyt-map-scrim { background: linear-gradient(180deg, hsl(var(--foreground) / .3), hsl(var(--foreground) / .65)); }
+.pyt-map-label { background: hsl(var(--foreground) / .75); }
+
+/* Newsletter field on the dark footer. */
+.pyt-footer-input {
+  background: hsl(var(--primary-foreground) / .06);
+  border-color: hsl(var(--primary-foreground) / .2);
+  color: hsl(var(--primary-foreground));
+}
+.pyt-footer-input::placeholder { color: hsl(var(--primary-foreground) / .5); }

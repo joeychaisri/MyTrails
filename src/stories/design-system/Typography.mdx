@@ -26,6 +26,21 @@ Sizes come from the default Tailwind scale — these are the steps the screens a
   sampleText="Run wild. Run Thailand. วิ่งให้สุด ทั่วทุกเทรลไทย"
 />
 
+## Display (hero headline)
+
+One step above the scale, for the single headline on a full-bleed hero (video or photo).
+Use the `.mt-display` class from `index.css` — it reads `--mt-text-display`, a fluid size
+from **44px on phones to 96px on wide screens**, at weight 700 with tight tracking. Same
+family as everything else; no display font.
+
+<div style={{ font: "700 clamp(2.75rem, 7.5vw, 6rem)/1 Inter, 'Noto Sans Thai', system-ui, sans-serif", letterSpacing: "-0.03em", margin: "16px 0 24px" }}>
+  Pong Yaeng Trail<span style={{ color: "hsl(24 95% 46%)" }}>.</span>
+</div>
+
+- **One per page**, hero only. Section titles stay on the scale (30px, 36px from tablet up).
+- On media, put a `--foreground` scrim behind it and set the text in `--primary-foreground`.
+- Added 25 Dec 2026 for the runner event pages (first used on the Pong Yaeng Trail DS version).
+
 ## Weights
 
 <Typeset
@@ -64,4 +79,4 @@ instead of re-declaring the same recipe:
 
 - Thai copy: keep the year **Gregorian** when formatting dates (`Intl.DateTimeFormat`
   with `th-TH` flips to the Buddhist era — append the year number yourself).
-- Don't introduce new sizes off the scale above without asking the UX owner.
+- Don't introduce new sizes off the scale above (and the one display step) without asking the UX owner.
