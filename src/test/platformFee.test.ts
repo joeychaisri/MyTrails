@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FEE_POLICY, estimateEventFees, perHeadForRunner, runnerCharge, systemFeeBreakdown, systemFeeTotal } from "@/lib/platformFee";
-import { buildRounds, nextRound, roundFor, saleAlreadyTransferred } from "@/lib/payoutRounds";
+import { buildRounds, nextPayoutAfter, nextRound, roundFor, saleAlreadyTransferred } from "@/lib/payoutRounds";
 
 const tiers = DEFAULT_FEE_POLICY.tiers;
 
@@ -79,14 +79,18 @@ describe("payout rounds on the 10th and 25th", () => {
     expect(totalTransferred).toBe(3600);
     expect(next?.payoutDate).toBe("2027-02-25");
   });
-  it("takes a refund out of the round that is open when it is approved", () => {
+  it("takes a refund out of the first payout not yet transferred, even after its cut-off", () => {
+    // Today 1 Feb: the 10 Feb round is past cut-off but not paid yet, so the refund comes out of it.
     const { rounds, owed } = buildRounds({
-      today: "2027-02-18",
-      sales: [{ id: "a", date: "2027-01-09", amount: 1800 }, { id: "c", date: "2027-02-17", amount: 2500 }],
-      refunds: [{ id: "r", date: "2027-02-18", amount: 1260, saleId: "a" }],
+      today: "2025-02-01",
+      sales: [{ id: "a", date: "2025-01-15", amount: 2500 }, { id: "b", date: "2025-01-20", amount: 13600 }],
+      refunds: [{ id: "r", date: "2025-02-01", amount: 1750, saleId: "a" }],
     });
-    expect(saleAlreadyTransferred("2027-01-09", "2027-02-18")).toBe(true);
-    expect(rounds.at(-1)).toMatchObject({ payoutDate: "2027-03-10", salesTotal: 2500, refundsTotal: 1260, amount: 1240 });
+    expect(saleAlreadyTransferred("2025-01-15", "2025-02-01")).toBe(true);
+    expect(nextPayoutAfter("2025-02-01")).toBe("2025-02-10");
+    expect(nextPayoutAfter("2025-02-12")).toBe("2025-02-25");
+    expect(nextPayoutAfter("2025-01-28")).toBe("2025-02-10");
+    expect(rounds.find((r) => r.payoutDate === "2025-02-10")).toMatchObject({ status: "scheduled", salesTotal: 13600, refundsTotal: 1750, amount: 11850 });
     expect(owed).toBe(0);
   });
   it("carries a shortfall forward and reports what the organizer owes", () => {

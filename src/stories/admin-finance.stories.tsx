@@ -1,5 +1,6 @@
 import type { StoryFn as Story } from "@storybook/react-vite";
 import AdminFinancials from "@/views/admin/AdminFinancials";
+import PayoutsModule from "@/views/admin/payouts/PayoutsModule";
 import { useEventsStore } from "@/contexts/EventsContext";
 
 // Journey 10 · Admin — Platform Finance
@@ -55,3 +56,18 @@ RefundLedger.storyName = "Refund ledger";
 
 export const EmptyQueue: Story = () => <FinancialsFromStore emptyQueue />;
 EmptyQueue.storyName = "Payout queue - empty";
+
+// Twice-monthly payouts (25 Dec 2026): every event is paid on the 10th and the 25th and
+// runners pay the service fees. These are the default Financials pages; the stories above
+// are the earlier single-payout view kept under "Previous payout models".
+const Rounds = ({ view }: { view: string }) => (
+  <div className="min-h-screen bg-background p-6"><PayoutsModule view={view} go={noop} /></div>
+);
+export const RoundQueue: Story = () => <Rounds view="/queue" />;
+RoundQueue.storyName = "Payout rounds - queue (10th / 25th)";
+
+export const RoundDetail: Story = () => <Rounds view="/event/pong-yaeng/2027-01-25" />;
+RoundDetail.storyName = "Payout rounds - one event's round";
+
+export const OrganizerRepayments: Story = () => <Rounds view="/repayments" />;
+OrganizerRepayments.storyName = "Payout rounds - organizer repayments";

@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { DistanceChangeCase, DistanceChangeStatus, Event, Order, RefundCase, RefundCaseStatus } from "@/data/mockData";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { runnerCharge } from "@/lib/platformFee";
-import { roundFor, saleAlreadyTransferred } from "@/lib/payoutRounds";
+import { nextPayoutAfter, roundFor, saleAlreadyTransferred } from "@/lib/payoutRounds";
 import { CATEGORY_PRICES } from "@/lib/distanceChangePolicy";
 import { baht, dayMonth, orderDate, shortDate } from "./payoutModel";
 
@@ -52,7 +52,7 @@ export function RefundDialog({ order, today, payoutDays, onClose, onSubmit }: {
   const amount = Math.round((order.amount * percent) / 100);
   const fees = runnerCharge(order.amount, 1, settings.fee).nonRefundable;
   const afterPayout = saleAlreadyTransferred(orderDate(order), today, payoutDays);
-  const deductRound = roundFor(today, payoutDays).payoutDate;
+  const deductRound = nextPayoutAfter(today, payoutDays);
   const pickReason = (id: typeof reason) => {
     setReason(id);
     const preset = REFUND_REASONS.find((r) => r.id === id)!.percent;

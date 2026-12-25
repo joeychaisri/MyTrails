@@ -6,7 +6,8 @@
  * out on the 25th of the same month; sales paid from the 16th to month-end go out on
  * the 10th of the next month. Payout dates are not moved for weekends or holidays.
  *
- * A refund is taken out of the round that is still open on the day it is approved.
+ * A refund is taken out of the first payout that has not been transferred yet on the day
+ * it is approved — including a round whose cut-off has passed but whose date has not come.
  * If that leaves the round negative, the shortfall carries into the next round; when
  * no later round can absorb it the organizer owes it back.
  *
@@ -58,6 +59,17 @@ export function nextRound(payoutDate: string, payoutDays: [number, number] = [10
   return roundFor(d === late ? ymd(y, m, 16) : ymd(y, m, 1), payoutDays);
 }
 
+/** The first payout date strictly after `date` — the round a refund approved on `date` comes out of. */
+export function nextPayoutAfter(date: string, payoutDays: [number, number] = [10, 25]): string {
+  const day = toDateOnly(date);
+  const current = roundFor(day, payoutDays);
+  // The round before the current one may still be waiting for its payout date.
+  const [y, m, d] = day.split("-").map(Number);
+  const [early, late] = [...payoutDays].sort((a, b) => a - b);
+  const previous = d <= 15 ? ymd(y, m, early) : ymd(y, m, late);
+  return previous > day ? previous : current.payoutDate;
+}
+
 export function roundStatus(round: { payoutDate: string; periodEnd: string }, today: string): RoundStatus {
   const t = toDateOnly(today);
   if (round.payoutDate <= t) return "transferred";
@@ -84,6 +96,7 @@ export function buildRounds(input: { sales: RoundSale[]; refunds?: RoundRefund[]
   const first = roundFor((sales[0] ?? refunds[0]).date, payoutDays);
   const lastMovement = [sales.at(-1)?.date, refunds.at(-1)?.date, today].filter(Boolean).sort().at(-1)!;
   const end = roundFor(lastMovement, payoutDays).payoutDate;
+  const refundRound = new Map(refunds.map((r) => [r.id, nextPayoutAfter(r.date, payoutDays)]));
   const windows = [first];
   while (windows.at(-1)!.payoutDate < end) windows.push(nextRound(windows.at(-1)!.payoutDate, payoutDays));
 
@@ -91,7 +104,7 @@ export function buildRounds(input: { sales: RoundSale[]; refunds?: RoundRefund[]
   const rounds: PayoutRound[] = windows.map((w) => {
     const inPeriod = (d: string) => toDateOnly(d) >= w.periodStart && toDateOnly(d) <= w.periodEnd;
     const s = sales.filter((x) => inPeriod(x.date));
-    const r = refunds.filter((x) => inPeriod(x.date));
+    const r = refunds.filter((x) => refundRound.get(x.id) === w.payoutDate);
     const salesTotal = s.reduce((t, x) => t + x.amount, 0);
     const refundsTotal = r.reduce((t, x) => t + x.amount, 0);
     const net = salesTotal - refundsTotal - carry;

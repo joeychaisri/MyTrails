@@ -41,7 +41,7 @@ export const weekday = (value: string) =>
 
 type Meta = { label: string; tone: string; meaning: string; action: string; group: "before" | "flow" | "problem" | "after" };
 export const statusMeta: Record<ScheduledCycleStatus | "setup" | "closed", Meta> = {
-  setup: { group: "before", label: "Schedule not set", tone: "border-border bg-muted text-muted-foreground", meaning: "New event — registrations have started but no payout round is open yet.", action: "Open the first round. Every event is paid on the 10th and the 25th." },
+  setup: { group: "before", label: "No round opened", tone: "border-border bg-muted text-muted-foreground", meaning: "New event — registrations have started but no payout round is open yet.", action: "Open the first round. Every event is paid on the 10th and the 25th." },
   open: { group: "before", label: "Collecting", tone: "border-border bg-muted text-muted-foreground", meaning: "Round is open and before cutoff. Amounts still change with new registrations and refunds.", action: "Nothing — wait for the cutoff." },
   review: { group: "flow", label: "Awaiting review", tone: "border-foreground/20 bg-background text-foreground", meaning: "Cutoff passed. Amounts are final and wait for the admin's check.", action: "Check the amount and account, then Approve payout." },
   approval: { group: "flow", label: "Awaiting approval", tone: "border-warning/50 bg-warning/10 text-warning", meaning: "Amount locked, waiting for approval.", action: "Approve payout." },

@@ -1,15 +1,18 @@
 import type { StoryFn as Story } from "@storybook/react-vite";
 import { useEffect, useRef } from "react";
 import { Routes, Route } from "react-router-dom";
+import { screen } from "storybook/test";
 import EventManagerHub from "@/views/organizer/EventManagerHub";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { RunnerInfo } from "@/data/mockData";
 
 // O7 · Organizer — Orders & Money (was Journey 8 · Get Paid)
-// The per-event Orders/Finance section where revenue and the 2 platform charges
-// (service fee + event commission) become visible, its status tabs and the
-// PromptPay slip queue. The payout bank account lives in O2 (Account & Payout);
-// the payout queue itself is admin-side — see Journey 10 (Platform Finance).
+// The per-event Orders/Finance section, its status tabs and the PromptPay slip queue,
+// plus the money flows from the 25 Dec 2026 meeting: the Payouts page (transfers on the
+// 10th and 25th; runners pay the service fees, so nothing is deducted), refund approval
+// (choose the amount, send the runner a link) and distance change with a pay link.
+// The payout bank account lives in O2 (Account & Payout); the admin side of the payout
+// rounds is Journey 10 (Platform Finance).
 // Order (Direction 2) is kept as an alternative for the client to choose and is
 // pinned under Experiments.
 export default {
@@ -86,3 +89,29 @@ export const OrdersPending = ordersTab("Pending");
 export const OrdersIssues = ordersTab("Issues");
 export const OrdersRefunds = ordersTab("Refunds");
 export const OrdersSpecial = ordersTab("Special");
+
+// Payout rounds as the organizer sees them: next payout, what was transferred, and the
+// sales and refunds inside each round. Sample orders are dated Jan 2025, so "today" is 1 Feb 2025.
+export const Payouts: Story = () => (
+  <Routes location="/organizer/events/1/payouts">
+    <Route path="/organizer/events/:id/:section" element={<EventManagerHub />} />
+  </Routes>
+);
+Payouts.storyName = "Payouts - rounds on the 10th and 25th";
+
+// Money dialogs open from an order: row → order detail → Refund / Change distance.
+const moneyDialog = (name: string, button: RegExp): Story => {
+  const S: Story = () => (
+    <Routes location="/organizer/events/1/orders">
+      <Route path="/organizer/events/:id/:section" element={<EventManagerHub />} />
+    </Routes>
+  );
+  S.storyName = name;
+  S.play = async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("row", { name: /ORD-001/ }));
+    await userEvent.click(await screen.findByRole("button", { name: button }));
+  };
+  return S;
+};
+export const RefundApproval = moneyDialog("Refund - approve, choose amount, send link", /^Refund$/);
+export const DistanceChange = moneyDialog("Change distance - price difference and pay link", /^Change distance$/);
