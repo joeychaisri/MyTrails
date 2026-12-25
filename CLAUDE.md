@@ -269,6 +269,10 @@ Admin can override **both** per event in the review page (`serviceFeeOverride`, 
 
 Both settings live in the single `platform_settings` row (`service_fee`, `commission_brackets` jsonb), so every settings edit pushes the whole object.
 
+## PO meeting log
+
+See [บันทึกการคุยกับ PO](docs/po-meetings/README.md) for dated meeting notes, original sources, and follow-up questions.
+
 ## Competitor research — registration fees & organizer payouts
 
 - **Runlah interview notes (14 Oct 2026):** `/home/joey/file/clients/odds/2026-10-05-mytrails-competitor-mystery-shop/runlah-registration-payout-2026-10-14.md` — Joey's account of his conversation with Runlah, saved as a separate reference. Read this file before comparing payout policies or answering how Runlah pays organizers.
@@ -301,3 +305,13 @@ Joey's client chose the scheduled-payout model (formerly "Option C") as the main
 - **Previous models** (A/B chooser, Option C draft, current data-backed payouts) stay reachable via `?page=financials&workflow=legacy` or the "Previous payout models" button.
 - Standalone client demo of the same screens: `~/mytrails-option-c-demo` → https://joey.theingress.co/mytrails-option-c/ (rehearsal script `/rehearsal.html`).
 - Deploy 29 Oct 2026: dist backup `~/backups/mytrails-payouts-20261029T104450Z/dist-before`.
+
+## Pong Yaeng Trail page rebuilt on the Design System (live 25 Dec 2026)
+
+Joey replaced the hand-styled Anton page with a Design System version (commit `e31b79e`, same route `/events/pong-yaeng-trail-2026`, same folder `src/views/runner/pyt-landing/`: `PongYaengTrailPage.tsx` + `pyt-landing.css`). The old page was deleted at his request; its code is in git history before that commit.
+
+- **Hero film:** `public/hero-film/pyt-hero.mp4` (16:9) + `pyt-hero-mobile.mp4` (portrait) with `.webp` posters. The `.mp4` files are gitignored (client footage, public repo) — they must exist in `public/hero-film/` before building or the hero falls back to the poster. Copies: `~/mytrails-hero-preview/public/hero-film/`; originals `~/file/personal/2026-12-10-pyt-video/`.
+- **DS addition:** one display step for hero headlines, `.mt-display` / `--mt-text-display` (44→96px) in `index.css`, documented in `stories/design-system/Typography.mdx`. Joey's rule: the DS is a frame to build on, not a 100% lock — small, documented extensions are fine.
+- `vite.config.ts` reads `VITE_BASE` and the router uses it as basename, so a sub-path preview build is `VITE_BASE=/x/ npx vite build --outDir <dir>`. Mock covers use absolute `/covers/*`, which 404 under a sub-path.
+- Deploy 25 Dec 2026: built to a staging dir then swapped into `dist/`; rollback copy `~/backups/mytrails-pyt-ds-20261225T072555Z/dist-before`. The temporary preview `/mytrails-pyt-ds/` now redirects to the live page.
+- Still open: page dates say 16–18 Oct 2026 and the countdown is at zero (film says 16–17 Oct 2027); copy is hardcoded TH/EN, not in `i18n.tsx`; branch `feat/runner-hero-video` (other session) edits the old page files and will conflict.
