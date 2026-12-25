@@ -23,7 +23,7 @@ const FILM = import.meta.env.BASE_URL + "hero-film/";
 const HERO_VIDEO = FILM + "pyt-hero.mp4";
 const HERO_VIDEO_MOBILE = FILM + "pyt-hero-mobile.mp4";
 const HERO_POSTER = FILM + "pyt-hero.webp";
-const RACE_DATE = new Date("2026-10-16T06:00:00+07:00").getTime();
+const RACE_DATE = new Date("2027-10-16T06:00:00+07:00").getTime();
 
 const NAV_LINKS = [
   ["#categories", "Categories"],
@@ -142,7 +142,7 @@ function Hero() {
       <div className="relative mx-auto w-full max-w-7xl px-5 pb-10 pt-28 md:px-8 md:pb-14">
         <div className="mb-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-widest md:text-sm">
           <span className="h-px w-10 bg-primary" />
-          Edition 12 · Pong Yaeng, Chiang Mai · 16–18 Oct 2026
+          Edition 12 · Pong Yaeng, Chiang Mai · 16–17 Oct 2027
         </div>
         <h1 className="mt-display">
           Pong Yaeng<br />Trail<span className="text-primary">.</span>
@@ -155,7 +155,7 @@ function Hero() {
           <div>
             <dl className="pyt-hairline grid grid-cols-2 gap-x-8 gap-y-4 border-t pt-5 md:flex md:flex-wrap">
               {[
-                ["Race Weekend", "16–18 Oct 2026"],
+                ["Race Weekend", "16–17 Oct 2027"],
                 ["Location", "โป่งแยง · เชียงใหม่"],
                 ["Distances", "20K · 45K · 70K · 100K · 160K"],
                 ["UTMB Index", "100M · 6,660m D+"],
@@ -361,7 +361,7 @@ function RaceKit({ onZoom }: { onZoom: (src: string) => void }) {
     <Section id="kit">
       <Eyebrow>Race Kit &amp; Souvenirs</Eyebrow>
       <SectionTitle accent="คุณจะได้">สิ่งที่</SectionTitle>
-      <Lede>รับ Race Pack ได้ที่จุดลงทะเบียนล่วงหน้า · 14–15 ต.ค. 2026 · The Memory Hill, Pong Yaeng</Lede>
+      <Lede>รับ Race Pack ได้ที่จุดลงทะเบียนล่วงหน้า · 14–15 ต.ค. 2027 · The Memory Hill, Pong Yaeng</Lede>
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {KIT.map((it) => (
           <button key={it.name} type="button" onClick={() => onZoom(it.img)}
@@ -434,10 +434,10 @@ function ScheduleSection() {
     <Section id="schedule">
       <Eyebrow>Event Schedule</Eyebrow>
       <SectionTitle accent="งาน">ตาราง</SectionTitle>
-      <Lede>สามวัน สองคืน · เริ่ม 14 ตุลาคม รับ Race Pack ปิดท้าย 18 ตุลาคม พิธีมอบรางวัล</Lede>
+      <Lede>รับ Race Pack 14–15 ตุลาคม · แข่ง 16–17 ตุลาคม 2027 ปิดท้ายด้วยพิธีมอบรางวัล</Lede>
       <div className="mt-10 grid gap-10 md:grid-cols-2 md:gap-16">
         <Timeline title="Pre-event" sub="14–15 ต.ค. · The Memory Hill, Pong Yaeng" items={PRE_EVENT} />
-        <Timeline title="Race Day" sub="16 ตุลาคม 2026 · Pong Yaeng Start Line" items={RACE_DAY} />
+        <Timeline title="Race Day" sub="16 ตุลาคม 2027 · Pong Yaeng Start Line" items={RACE_DAY} />
       </div>
     </Section>
   );
@@ -486,7 +486,7 @@ function Registration() {
       <Section id="register">
         <Eyebrow>Registration</Eyebrow>
         <SectionTitle accent="3 ขั้นตอน">สมัคร </SectionTitle>
-        <Lede>Early Bird ปิดรับ 31 พฤษภาคม 2026 · ส่วนลด 18% สำหรับนักวิ่งกลุ่มแรก</Lede>
+        <Lede>Early Bird ปิดรับ 31 พฤษภาคม 2027 · ส่วนลด 18% สำหรับนักวิ่งกลุ่มแรก</Lede>
         <div className="mt-10 grid items-center gap-8 lg:grid-cols-5 lg:gap-16">
           <ol className="flex flex-col gap-4 lg:col-span-2">
             {[
@@ -561,7 +561,7 @@ function Registration() {
 const FAQ_DATA = [
   { q: "Cut-off time ของแต่ละระยะคือเท่าไร?", a: "20K · 5 ชั่วโมง / 45K · 12 ชั่วโมง / 70K · 18 ชั่วโมง / 100K · 30 ชั่วโมง / 160K · 44 ชั่วโมง — มี cut-off ระหว่างทางที่ aid station แต่ละจุด ดูรายละเอียดในคู่มือนักวิ่ง" },
   { q: "ถ้าสมัครแล้วยกเลิกได้ไหม นโยบายคืนเงินเป็นอย่างไร?", a: "คืนเงิน 80% หากแจ้งก่อน 90 วันก่อนวันงาน · คืน 50% ก่อน 60 วัน · ไม่คืนเงินภายใน 30 วันก่อนงาน · สามารถโอนสิทธิ์ให้ผู้อื่นได้จนถึง 21 วันก่อนงาน" },
-  { q: "รับ Race Pack ได้วันไหน ฝากคนอื่นรับแทนได้ไหม?", a: "รับได้ 14–15 ต.ค. 2026 ที่ The Memory Hill, Pong Yaeng เวลา 10:00–20:00 · ฝากคนอื่นรับแทนได้โดยใช้สำเนาบัตรประชาชน + หนังสือมอบอำนาจ" },
+  { q: "รับ Race Pack ได้วันไหน ฝากคนอื่นรับแทนได้ไหม?", a: "รับได้ 14–15 ต.ค. 2027 ที่ The Memory Hill, Pong Yaeng เวลา 10:00–20:00 · ฝากคนอื่นรับแทนได้โดยใช้สำเนาบัตรประชาชน + หนังสือมอบอำนาจ" },
   { q: "มีที่จอดรถและที่พักไหม?", a: "ที่จอดรถฟรีรองรับ 1,200 คันที่จุด Start · บริการ Shuttle จากตัวเมืองเชียงใหม่ · มีที่พักแบบเต็นท์ในงาน 800 บาท/คืน · โรงแรมพันธมิตรในเครือ Pong Yaeng ส่วนลด 15%" },
   { q: "เด็กอายุต่ำกว่า 18 สมัครได้ไหม?", a: "20K สมัครได้ตั้งแต่ 16 ปี (ต้องมีผู้ปกครองยินยอม) · 45K ขึ้นไปต้องอายุ 18 ปีขึ้นไป · 100K และ 160K ต้องอายุ 20 ปีขึ้นไป + มี ITRA index ขั้นต่ำ" },
   { q: "ถ้าฝนตกหรือมีพายุ จัดงานปกติไหม?", a: "งานจัดต่อเนื่องในสภาพอากาศปกติ · กรณี severe weather อาจมีการปรับเส้นทางหรือเลื่อน start time · หากต้องยกเลิกงาน เราจะคืนเงิน 70% ของค่าสมัคร" },
