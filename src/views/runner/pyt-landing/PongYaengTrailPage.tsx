@@ -121,8 +121,8 @@ function Countdown() {
 }
 
 // ——— HERO ———
-function Hero() {
-  const [hasVideo, setHasVideo] = useState(true);
+function Hero({ initialVideo = true }: { initialVideo?: boolean }) {
+  const [hasVideo, setHasVideo] = useState(initialVideo);
   // One file per screen: the portrait cut on phones, the 16:9 cut everywhere else.
   const [src] = useState(() => (window.matchMedia?.("(max-width: 767px)").matches ? HERO_VIDEO_MOBILE : HERO_VIDEO));
   return (
@@ -672,7 +672,8 @@ function PageFooter() {
 }
 
 // ——— PAGE ———
-export default function PongYaengTrailPage() {
+/** `initialVideo={false}` pins the poster fallback for the catalog; the app renders prop-less. */
+export default function PongYaengTrailPage({ initialVideo = true }: { initialVideo?: boolean } = {}) {
   const [zoom, setZoom] = useState<string | null>(null);
   const [solidNav, setSolidNav] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -689,7 +690,7 @@ export default function PongYaengTrailPage() {
   return (
     <div className="pyt-ds bg-background text-foreground">
       <PageNav solid={solidNav} />
-      <div ref={heroRef}><Hero /></div>
+      <div ref={heroRef}><Hero initialVideo={initialVideo} /></div>
       <RaceCategories />
       <CourseMap />
       <RaceKit onZoom={setZoom} />

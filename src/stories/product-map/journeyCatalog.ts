@@ -77,8 +77,8 @@ export const journeys: ProductJourney[] = [
     outcome: "Runner chooses an event to explore",
     uxStatus: "draft",
     verification: "untested",
-    updatedDate: "14 Jul 2026",
-    note: "Runner experience is waiting for a full redesign after Admin work.",
+    updatedDate: "25 Dec 2026",
+    note: "Runner experience is waiting for a full redesign after Admin work. Concept update: the home hero is now a full-screen film.",
     gaps: [
       gap("j1-empty-results", "Empty and no-results discovery", "Show what happens when no live events exist or a search/filter returns no matches.", "missing-state", "core", "/"),
       gap("j1-thai-state", "Thai discovery state", "Pin and review the Thai-language home, filters and calendar instead of relying only on the interactive toggle.", "missing-state", "supporting", "/"),
@@ -99,8 +99,8 @@ export const journeys: ProductJourney[] = [
     outcome: "Runner continues to registration",
     uxStatus: "draft",
     verification: "untested",
-    updatedDate: "14 Jul 2026",
-    note: "Both the bespoke event microsite and the generic template are documented.",
+    updatedDate: "25 Dec 2026",
+    note: "The Pong Yaeng Trail page was rebuilt on the Design System with a full-screen film hero (concept, not final); the generic template is unchanged.",
     gaps: [
       gap("j2-registration-unavailable", "Registration unavailable", "Define the event page when registration is not open, sold out or already closed.", "missing-state", "core", "/events/1/preview"),
       gap("j2-event-not-found", "Event not found", "Add recovery for a deleted event or stale public-event link.", "missing-state", "supporting"),
@@ -108,8 +108,20 @@ export const journeys: ProductJourney[] = [
     screens: [
       screen(
         "PYT event landing",
-        "Explore the bespoke Pong Yaeng Trail microsite",
+        "Explore the Pong Yaeng Trail event page (Design System build, film hero)",
         "runner-2-·-explore-an-event--pyt-landing",
+        "/events/pong-yaeng-trail-2026",
+      ),
+      screen(
+        "PYT event landing · mobile",
+        "Check the film hero and sections at phone width",
+        "runner-2-·-explore-an-event--pyt-landing-mobile",
+        "/events/pong-yaeng-trail-2026",
+      ),
+      screen(
+        "PYT event landing · film unavailable",
+        "See the poster fallback when the hero film cannot load",
+        "runner-2-·-explore-an-event--pyt-landing-poster-fallback",
         "/events/pong-yaeng-trail-2026",
       ),
       screen(
