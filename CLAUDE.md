@@ -314,4 +314,10 @@ Joey replaced the hand-styled Anton page with a Design System version (commit `e
 - **DS addition:** one display step for hero headlines, `.mt-display` / `--mt-text-display` (44→96px) in `index.css`, documented in `stories/design-system/Typography.mdx`. Joey's rule: the DS is a frame to build on, not a 100% lock — small, documented extensions are fine.
 - `vite.config.ts` reads `VITE_BASE` and the router uses it as basename, so a sub-path preview build is `VITE_BASE=/x/ npx vite build --outDir <dir>`. Mock covers use absolute `/covers/*`, which 404 under a sub-path.
 - Deploy 25 Dec 2026: built to a staging dir then swapped into `dist/`; rollback copy `~/backups/mytrails-pyt-ds-20261225T072555Z/dist-before`. The temporary preview `/mytrails-pyt-ds/` now redirects to the live page.
-- Still open: page dates say 16–18 Oct 2026 and the countdown is at zero (film says 16–17 Oct 2027); copy is hardcoded TH/EN, not in `i18n.tsx`; branch `feat/runner-hero-video` (other session) edits the old page files and will conflict.
+- Dates moved to 16–17 Oct 2027 on 25 Dec 2026 (commit `f7a6a4b`). Still open: "Edition 12" and the `-2026` URL slug are unchanged; copy is hardcoded TH/EN, not in `i18n.tsx`.
+- Home page hero is the same film (commit `b624b00`, `src/views/runner/HeroFilm.tsx`).
+
+## Runner versions and brand assets (25 Dec 2026)
+
+- **Only one Runner web remains: this app (mytrails.theingress.co).** "Version 2" (OpenBot's Runner Preview, `/srv/mytrails-runner-preview`, `mytrails-runner-preview.service` on :9473) had its Caddy import commented out — link is 404, files and service kept; re-enable by uncommenting `import /etc/caddy/mytrails-runner-preview.caddy` (backup `~/backups/Caddyfile.before-close-runner-preview-*`). "Version 3" (Lab) was deleted; code under tag `archive/runner-lab-2026-12-08`.
+- **Brand assets** replaced the Lovable favicon and share image: `public/favicon.svg` (source of truth: orange tile `#E55F06` = `--primary`, white mountain mark), `favicon.ico` (16/32/48), `apple-touch-icon.png`, `icon-192/512.png`, `icon-maskable-512.png`, `manifest.json`, `og-image.png` (1200×630). Storybook uses the same favicon via `.storybook/manager-head.html`. Page `<title>`/description were left as they were.
