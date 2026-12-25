@@ -2,13 +2,32 @@ import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { eventCalculation } from "@/lib/payout-scheduled/calculation";
 import { completedCycle } from "@/lib/payout-scheduled/workflow";
+import { DEFAULT_FEE_POLICY, systemFeeTotal, type PlatformFeePolicy } from "@/lib/platformFee";
 import type { ScheduledCycle, ScheduledCycleStatus, ScheduledEvent } from "@/lib/payout-scheduled/types";
 
-// Card/PromptPay gateway cost (Omise/Stripe) — an actual organizer expense, deducted before money lands.
-// Ledger amounts are net of this fee; gross is reconstructed for display.
-export const GATEWAY_RATE = 0.0365;
-// Registration prices are whole baht, so gross rounds to the nearest baht.
-export const grossOf = (net: number) => Math.round(net / (1 - GATEWAY_RATE) / 100) * 100;
+// Runners pay the service fees (system fee per head + processing %) on top of the ticket, so the
+// organizer ledger holds full ticket prices and no gateway cost is taken from the organizer.
+// Kept as named values so the statement and tables can show "0 deducted" explicitly.
+export const GATEWAY_RATE = 0;
+export const grossOf = (net: number) => net;
+
+// What runners paid MyTrails at checkout for the registrations settled in (after, upTo].
+// Uses the platform fee policy; the per-head rate depends on each runner's position in the event.
+export function runnerFeesSatang(event: ScheduledEvent, upTo?: string, after?: string, policy: PlatformFeePolicy = DEFAULT_FEE_POLICY) {
+  const end = upTo ? Date.parse(upTo) : Infinity, start = after ? Date.parse(after) : -Infinity;
+  const sale = event.transactions.filter(t => t.kind === "sale").sort((x, y) => x.settledAt.localeCompare(y.settledAt));
+  const before = sale.filter(t => Date.parse(t.settledAt) <= start).length;
+  const inWindow = sale.filter(t => Date.parse(t.settledAt) > start && Date.parse(t.settledAt) <= end);
+  const system = (systemFeeTotal(before + inWindow.length, policy.tiers) - systemFeeTotal(before, policy.tiers)) * 100;
+  const processing = Math.round(inWindow.reduce((s, t) => s + t.amountSatang, 0) * policy.processingRatePct / 100);
+  return { runners: inWindow.length, system, processing, total: system + processing };
+}
+// Fees from the runners counted in one payout round (since the previous round's cut-off).
+export function cycleRunnerFees(event: ScheduledEvent, cycle?: ScheduledCycle) {
+  if (!cycle) return runnerFeesSatang(event);
+  const prev = event.cycles.filter(c => c.window.cutoffAt < cycle.window.cutoffAt).at(-1);
+  return runnerFeesSatang(event, cycle.window.cutoffAt, prev?.window.cutoffAt);
+}
 
 export const money = (satang: number) =>
   new Intl.NumberFormat("en-TH", { style: "currency", currency: "THB", maximumFractionDigits: 2 }).format(satang / 100);
@@ -22,8 +41,8 @@ export const weekday = (value: string) =>
 
 type Meta = { label: string; tone: string; meaning: string; action: string; group: "before" | "flow" | "problem" | "after" };
 export const statusMeta: Record<ScheduledCycleStatus | "setup" | "closed", Meta> = {
-  setup: { group: "before", label: "Schedule not set", tone: "border-border bg-muted text-muted-foreground", meaning: "New event — payout day (7th or 22nd) not chosen yet.", action: "Choose the payout day (the organizer normally picks it when creating the event)." },
-  open: { group: "before", label: "Collecting", tone: "border-border bg-muted text-muted-foreground", meaning: "Cycle is open and before cutoff. Amounts still change with new registrations and refunds.", action: "Nothing — wait for the cutoff." },
+  setup: { group: "before", label: "Schedule not set", tone: "border-border bg-muted text-muted-foreground", meaning: "New event — registrations have started but no payout round is open yet.", action: "Open the first round. Every event is paid on the 10th and the 25th." },
+  open: { group: "before", label: "Collecting", tone: "border-border bg-muted text-muted-foreground", meaning: "Round is open and before cutoff. Amounts still change with new registrations and refunds.", action: "Nothing — wait for the cutoff." },
   review: { group: "flow", label: "Awaiting review", tone: "border-foreground/20 bg-background text-foreground", meaning: "Cutoff passed. Amounts are final and wait for the admin's check.", action: "Check the amount and account, then Approve payout." },
   approval: { group: "flow", label: "Awaiting approval", tone: "border-warning/50 bg-warning/10 text-warning", meaning: "Amount locked, waiting for approval.", action: "Approve payout." },
   ready: { group: "flow", label: "Ready to transfer", tone: "border-primary/40 bg-primary/10 text-primary", meaning: "Approved. The amount is locked and waits for the bank transfer.", action: "Transfer in the bank app, then Record transfer." },
@@ -32,7 +51,7 @@ export const statusMeta: Record<ScheduledCycleStatus | "setup" | "closed", Meta>
   "no-payout": { group: "flow", label: "Completed · no transfer", tone: "border-success/40 bg-success/10 text-success", meaning: "No money to transfer and no fee to deduct in this cycle.", action: "Nothing — cycle complete." },
   returned: { group: "problem", label: "Re-approval needed", tone: "border-warning/50 bg-warning/10 text-warning", meaning: "It was approved, then something changed (bank account or refunds), so the locked amount was cancelled.", action: "Verify the new account if needed, then Approve again." },
   failed: { group: "problem", label: "Transfer failed", tone: "border-destructive/40 bg-destructive/10 text-destructive", meaning: "The bank rejected the transfer, e.g. the account name does not match.", action: "Fix it with the organizer, then Retry transfer." },
-  recovery: { group: "problem", label: "Organizer owes balance", tone: "border-destructive/40 bg-destructive/10 text-destructive", meaning: "Refunds after an earlier payout exceed the money held (e.g. a cancelled event).", action: "Record the organizer's repayment in Event Closing." },
+  recovery: { group: "problem", label: "Organizer owes balance", tone: "border-destructive/40 bg-destructive/10 text-destructive", meaning: "Runners were refunded after the money had already been transferred, and new sales do not cover it (e.g. a cancelled event).", action: "Follow up in Organizer Repayments and record the money when it arrives." },
   closed: { group: "after", label: "Account closed", tone: "border-border bg-muted text-muted-foreground", meaning: "Event finished, fully paid, nothing outstanding. No further changes.", action: "Nothing." },
 };
 

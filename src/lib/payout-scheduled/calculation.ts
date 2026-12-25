@@ -10,7 +10,7 @@ export function validTimestamp(value: string): number {
 }
 export function calculateScheduled({ policy, cutoffAt, transactions, committedCycles }: CalculateScheduledInput): ScheduledCalculation {
   const cutoff=validTimestamp(cutoffAt);
-  if (![7,22].includes(policy.payDay) || policy.countBasis!=="ever-paid" || !Number.isSafeInteger(policy.minimumParticipants) || policy.minimumParticipants<0 || moneyInteger(policy.feePerParticipantSatang)<0) throw new Error("Invalid fee policy.");
+  if (![7,22,10,25].includes(policy.payDay) || policy.countBasis!=="ever-paid" || !Number.isSafeInteger(policy.minimumParticipants) || policy.minimumParticipants<0 || moneyInteger(policy.feePerParticipantSatang)<0) throw new Error("Invalid fee policy.");
   const ids=new Set<string>(), participants=new Set<string>();
   let salesSatang=0,refundsSatang=0,repaymentsSatang=0;
   for (const tx of transactions) {

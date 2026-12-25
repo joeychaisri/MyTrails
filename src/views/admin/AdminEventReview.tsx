@@ -388,7 +388,7 @@ const AdminEventReview = ({ initialRejectOpen = false }: AdminEventReviewProps) 
                 </span>
               </div>
               <div className="space-y-2">
-                {feeEstimate.lines.map((line) => (
+                {feeEstimate.lines.filter((line) => line.runners > 0).map((line) => (
                   <div key={line.tier.id} className="flex justify-between gap-3">
                     <span className="text-muted-foreground">
                       Runners {line.range} · {formatCurrency(line.tier.perHead)} each{hasFeeOverride ? " (override)" : ""}

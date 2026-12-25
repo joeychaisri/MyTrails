@@ -8,15 +8,17 @@ import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
 import type { ScheduledAction, ScheduledActor, ScheduledDemoState } from "@/lib/payout-scheduled/types";
 import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
 import { date, exceptionsFor, money } from "./shared";
-import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, StatementsPage, type BulkKind, type PayoutRow } from "./pages";
+import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, RepaymentsPage, StatementsPage, type BulkKind, type PayoutRow } from "./pages";
 
 /**
- * Monthly payouts (fixed payout day 7th or 22nd) — the platform's payout model since 29 Oct 2026.
+ * Twice-monthly payouts (10th and 25th for every event) — agreed 25 Dec 2026; replaces the
+ * one-payout-a-month model (7th or 22nd) from 29 Oct 2026. Runners pay the service fees, so
+ * nothing is deducted from the organizer.
  * Mock data: the ledger lives in this browser only (localStorage), separate from the Supabase store.
  * Navigation is a path string ("/queue", "/event/:id/:cycle", "/exceptions", "/statements/:id/:cycle", "/closing/:id")
  * kept in the admin URL (?page=financials&view=...).
  */
-export const PAYOUTS_STORAGE_KEY = "mytrails-payouts-v1";
+export const PAYOUTS_STORAGE_KEY = "mytrails-payouts-v2";
 const fresh = () => ({ state: structuredClone(demoSeed), now: DEMO_NOW });
 function load(): { state: ScheduledDemoState; now: string } {
   try { const raw = localStorage.getItem(PAYOUTS_STORAGE_KEY); if (!raw) return fresh(); const v = JSON.parse(raw); return { state: validateScheduledState(v.state), now: v.now ?? DEMO_NOW }; }
@@ -27,17 +29,18 @@ export const payoutsExceptionCount = () => exceptionsFor(load().state.events).fi
 
 export const payoutsSections = [
   { id: "queue", label: "Payout Queue" },
+  { id: "repayments", label: "Organizer Repayments" },
   { id: "exceptions", label: "Exceptions" },
   { id: "statements", label: "Statements" },
   { id: "closing", label: "Event Closing" },
 ] as const;
 export const payoutsTitle = (view: string) => {
   const s = view.split("/").filter(Boolean)[0] ?? "queue";
-  return ({ queue: "Payout Queue", event: "Payout Cycle", exceptions: "Exceptions", statements: "Organizer Statements", closing: "Event Account Closing" } as Record<string, string>)[s] ?? "Payout Queue";
+  return ({ queue: "Payout Queue", event: "Payout Cycle", exceptions: "Exceptions", statements: "Organizer Statements", closing: "Event Account Closing", repayments: "Organizer Repayments" } as Record<string, string>)[s] ?? "Payout Queue";
 };
 
 const actionLabels: Record<ScheduledAction["type"], string> = {
-  "set-schedule": "Set payout day", "generate-cycle": "Open payout cycle", cutoff: "Run cutoff", submit: "Approve payout", approve: "Approve payout", return: "Send back to operator",
+  "set-schedule": "Set payout day", "generate-cycle": "Open payout round", cutoff: "Run cutoff", submit: "Approve payout", approve: "Approve payout", return: "Send back to operator",
   "confirm-transfer": "Record confirmed bank transfer", "complete-zero": "Complete cycle without transfer", "bank-failed": "Mark transfer as failed", retry: "Retry transfer", "change-bank": "Change receiving account",
   "verify-bank": "Mark receiving account verified", "add-transaction": "Record financial transaction", "set-closing-state": "Update event status", "close-event": "Close event account",
 };
@@ -107,6 +110,7 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
         onAction={act => request(act, event.id)}
         onAdvancePayoutDate={() => cycle && save({ state, now: new Date(Math.max(Date.parse(now), Date.parse(cycle.window.payoutDate + "T05:00:00Z"))).toISOString() })} />
         : <p className="text-sm text-muted-foreground">Payout record not found. <button className="underline" onClick={() => go("/queue")}>Back to the queue</button></p>;
+      case "repayments": return <RepaymentsPage events={state.events} go={go} />;
       case "exceptions": return <ExceptionsPage events={state.events} actor={actor} onAction={request} go={go} />;
       case "statements": return <StatementsPage events={state.events} eventId={a} cycleId={b} go={go} />;
       case "closing": return <ClosingPage events={state.events} eventId={a} actor={actor} now={now} onAction={request} go={go} />;

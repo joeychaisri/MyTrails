@@ -7,12 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { eventCalculation } from "@/lib/payout-scheduled/calculation";
 import { completedCycle, scheduledCloseEligibility } from "@/lib/payout-scheduled/workflow";
-import { scheduledWindow } from "@/lib/payout-scheduled/schedule";
+import { nextTwiceMonthly, scheduledWindow } from "@/lib/payout-scheduled/schedule";
+import { roundFor } from "@/lib/payoutRounds";
 import type { ScheduledAction, ScheduledActor, ScheduledCycle, ScheduledEvent } from "@/lib/payout-scheduled/types";
 import StatusGuide from "./StatusGuide";
 import ScheduledOrganizerStatement from "./PayoutStatement";
 import ScheduledEventClosing from "@/views/admin/payout-scheduled/ScheduledEventClosing";
-import { GATEWAY_RATE, grossOf, Pill, stageMeta, statusMeta, StatusBadge, cycleCalc, date, dateTime, eventStatus, exceptionsFor, money, weekday, type ExceptionItem } from "./shared";
+import { GATEWAY_RATE, cycleRunnerFees, grossOf, Pill, stageMeta, statusMeta, StatusBadge, cycleCalc, date, dateTime, eventStatus, exceptionsFor, money, weekday, type ExceptionItem } from "./shared";
 
 type Go = (path: string) => void;
 
@@ -65,6 +66,8 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
   }, { balance: 0, owed: 0 });
   const sum = (xs: typeof allCycles, k: "payoutSatang" | "feeToDeductSatang") => xs.reduce((s, x) => s + x.calc[k], 0);
   const dueRun = sum(pendingRun, "payoutSatang"), feesRun = sum(pendingRun, "feeToDeductSatang"), dueOverdue = sum(overdue, "payoutSatang");
+  // Service fees runners paid at checkout for this run's registrations — MyTrails revenue, never deducted from organizers.
+  const runnerFeesRun = inRun.reduce((t, x) => t + cycleRunnerFees(x.e, x.c).total, 0);
   const paidAmount = paidRun.reduce((s, x) => s + (x.c.committed?.transferredSatang ?? 0), 0);
   const later = totals.balance - dueRun - feesRun - dueOverdue;
   const clean = runRows.filter(({ e, c }) => !e.closed && ["review", "returned"].includes(c.status)
@@ -81,10 +84,10 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
     return "match" in f && (f.match as readonly string[]).includes(eventStatus(e, c));
   });
   const upcoming = useMemo(() => {
-    const months = ["2026-11", "2026-12", "2027-01"];
-    return months.flatMap(m => ([7, 22] as const).map(d => ({ day: d, ...scheduledWindow(m, d) })))
+    const months = ["2027-01", "2027-02", "2027-03"];
+    return months.flatMap(m => ([10, 25] as const).map(d => ({ day: d, ...scheduledWindow(m, d) })))
       .filter(w => w.payoutDate >= today).slice(0, 4)
-      .map(w => ({ ...w, count: events.filter(e => !e.closed && e.policy.payDay === w.day && e.cycles.length > 0).length }));
+      .map(w => ({ ...w, count: events.filter(e => !e.closed && !e.eventEnded).length }));
   }, [events, today]);
 
   const seg = (v: number) => `${Math.max(0, (v / Math.max(totals.balance, 1)) * 100)}%`;
@@ -99,10 +102,10 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
     </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{[
-          { label: "Balance in account", value: totals.balance, note: "Today, after gateway fees and earlier payouts", tone: "" },
+          { label: "Balance in account", value: totals.balance, note: "Ticket money held today, after earlier payouts", tone: "" },
           { label: "To pay in this run", value: dueRun, note: `${pendingRun.filter(x => x.calc.payoutSatang > 0).length} transfers pending`, tone: "bg-primary" },
           { label: "Already paid in this run", value: paidAmount, note: `${paidRun.length} payouts completed`, tone: "" },
-          { label: "MyTrails fees in this run", value: feesRun, note: "Still to collect · ฿15/runner, min. 500", tone: "bg-success" },
+          { label: "Service fees from runners", value: runnerFeesRun, note: "Paid at checkout · not deducted from organizers", tone: "" },
           { label: "Held for other runs", value: later, note: totals.owed ? `After ${money(totals.owed)} advanced for refunds` : "Money for future payout dates", tone: "bg-muted-foreground/40" },
         ].map(k => <div key={k.label}><p className="flex items-center gap-2 text-sm text-muted-foreground">{k.tone && <span className={cn("h-2.5 w-2.5 rounded-sm", k.tone)} />}{k.label}</p><p className="mt-1 text-xl font-bold tabular-nums">{money(k.value)}</p></div>)}</div>
         <div className="flex h-3 overflow-hidden rounded-full bg-muted"><div className="bg-primary" style={{ width: seg(dueRun) }} /><div className="bg-destructive/70" style={{ width: seg(dueOverdue) }} /><div className="bg-success" style={{ width: seg(feesRun) }} /><div className="bg-muted-foreground/40" style={{ width: seg(later) }} /></div>
@@ -110,7 +113,7 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
 
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
       <Card><CardHeader className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>Payout queue</CardTitle><p className="text-xs text-muted-foreground">Each event is paid its full available balance on its payout day</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>Payout queue</CardTitle><p className="text-xs text-muted-foreground">Every event is paid its full ticket balance on the 10th and the 25th</p></div>
         <div className="flex flex-wrap items-center gap-2">{filters.map(f => <Button key={f.id} size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>{f.label}</Button>)}<span className="ml-auto"><StatusGuide /></span></div>
         {(clean.length > 0 || ready.length > 0) && <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 md:grid-cols-2">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">① Approve all clean payouts</p><p className="text-xs text-muted-foreground">{clean.length} events · {money(cleanTotal)} · verified account, no exceptions</p></div>
@@ -122,15 +125,15 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
       </CardHeader><CardContent className="overflow-x-auto p-0">
         <table className="w-full min-w-[760px] text-sm">
           <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Cycle</th><th className="px-4 py-3 text-right font-medium">Platform fee</th><th className="px-4 py-3 text-right font-medium">Payout</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" />
+            <th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Round</th><th className="px-4 py-3 text-right font-medium">Fees from runners</th><th className="px-4 py-3 text-right font-medium">Payout</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" />
           </tr></thead>
           <tbody>{visible.map(({ e, c, calc }) => {
             const status = eventStatus(e, c);
             const shown = c?.committed ? { fee: c.committed.feeDeductedSatang, pay: c.committed.transferredSatang } : { fee: calc.feeToDeductSatang, pay: calc.payoutSatang };
             return <tr key={JSON.stringify([e.id, c?.id])} className="cursor-pointer border-b border-border transition-colors hover:bg-muted/30" onClick={() => go(c ? `/event/${e.id}/${c.id}` : `/event/${e.id}`)}>
               <td className="px-4 py-3"><p className="font-semibold">{e.name}</p><p className="text-xs text-muted-foreground">{e.organizer} · {calc.paidParticipants.toLocaleString()} paid runners</p></td>
-              <td className="px-4 py-3 text-xs">{c ? <><p className="font-medium">Pay {date(c.window.payoutDate)}</p><p className="text-muted-foreground">Cutoff {date(c.window.cutoffAt)}</p></> : <span className="text-muted-foreground">Day {e.policy.payDay} · not started</span>}</td>
-              <td className="px-4 py-3 text-right tabular-nums">{money(shown.fee)}</td>
+              <td className="px-4 py-3 text-xs">{c ? <><p className="font-medium">Pay {date(c.window.payoutDate)}</p><p className="text-muted-foreground">Cutoff {date(c.window.cutoffAt)}</p></> : <span className="text-muted-foreground">No round opened yet</span>}</td>
+              <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{money(cycleRunnerFees(e, c).total)}</td>
               <td className="px-4 py-3 text-right font-semibold tabular-nums">{calc.recoveryDueSatang > 0 ? <span className="text-destructive">−{money(calc.recoveryDueSatang)}</span> : money(shown.pay)}</td>
               <td className="px-4 py-3"><div className="flex items-center gap-1.5"><StatusBadge status={status} />{hasAttention(e, c) && status !== "failed" && status !== "recovery" && <AlertTriangle className="h-4 w-4 text-warning" aria-label="Has exception" />}</div></td>
               <td className="px-4 py-3 text-right"><ArrowRight className="ml-auto h-4 w-4 text-muted-foreground" /></td>
@@ -144,15 +147,16 @@ export function PayoutQueuePage({ events, now, go, onBulk }: { events: Scheduled
         <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><CalendarDays className="h-4 w-4 text-primary" />Payout calendar</CardTitle></CardHeader><CardContent className="space-y-3">
           {upcoming.map(w => <div key={w.payoutDate + w.day} className={cn("flex items-center gap-3 rounded-lg border border-border p-3", w.payoutDate === now.slice(0, 10) && "border-primary/50 bg-primary/5")}>
             <div className="w-12 text-center"><p className="text-xs text-muted-foreground">{weekday(w.payoutDate)}</p><p className="text-lg font-bold leading-none">{w.payoutDate.slice(8)}</p></div>
-            <div className="min-w-0 flex-1"><p className="text-sm font-medium">{date(w.payoutDate)}</p><p className="text-xs text-muted-foreground">Day-{w.day} schedule · cutoff {date(w.cutoffAt)}</p></div>
+            <div className="min-w-0 flex-1"><p className="text-sm font-medium">{date(w.payoutDate)}</p><p className="text-xs text-muted-foreground">Covers payments up to {date(w.cutoffAt)}</p></div>
             <Badge variant="secondary">{w.count}</Badge>
           </div>)}
         </CardContent></Card>
-        <Card><CardContent className="space-y-2 p-5 text-sm"><p className="font-semibold">How monthly payouts work</p>
+        <Card><CardContent className="space-y-2 p-5 text-sm"><p className="font-semibold">How payouts work</p>
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-            <li>Organizer picks a payout day: the <strong className="text-foreground">7th</strong> (cutoff at month-end) or the <strong className="text-foreground">22nd</strong> (cutoff on the 15th). The date is fixed — weekends and holidays included.</li>
-            <li>Each payout transfers everything collected up to cutoff, minus refunds and the platform fee.</li>
-            <li>Platform fee: ฿15 per paid runner, minimum 500 runners. If money is short, the rest carries forward.</li>
+            <li>Every organizer is paid on the <strong className="text-foreground">10th</strong> and the <strong className="text-foreground">25th</strong> of each month, while registration is still open.</li>
+            <li>Cut-off (assumed, not agreed yet): payments on days 1–15 go out on the 25th; payments from the 16th to month-end go out on the 10th. The date does not move for weekends or holidays.</li>
+            <li>Runners pay the service fees at checkout, so the organizer is paid the full ticket price minus refunds.</li>
+            <li>A refund after the money has gone out is taken from the next round. If the next round cannot cover it, the organizer sends the money back.</li>
             <li>One admin reviews, approves and records the transfer.</li>
           </ul></CardContent></Card>
       </div>
@@ -179,17 +183,16 @@ function Waterfall({ event, cycle }: { event: ScheduledEvent; cycle?: ScheduledC
   const salesNet = sumKind("sale"), refunds = sumKind("refund"), repay = sumKind("repayment");
   const newRunners = inWin.filter(t => t.kind === "sale").length;
   const carried = b.cashBalanceSatang + adj - (salesNet - refunds + repay); // balance left from earlier cycles (+) or owed (−)
-  const gross = grossOf(salesNet), gateway = gross - salesNet;
+  const gross = grossOf(salesNet);
+  const fromRunners = cycleRunnerFees(event, cycle);
   const base = Math.max(gross + repay + Math.max(carried, 0), 1);
   const pct = (v: number) => { if (base <= 1) return "—"; const x = (v / base) * 100; return x === 0 ? "0%" : x < 0.1 ? "<0.1%" : `${x.toFixed(x < 10 ? 1 : 0)}%`; };
-  const counted = Math.max(b.paidParticipants, 500);
-  const feeFormula = `${counted.toLocaleString()} runners${b.paidParticipants < 500 ? " (minimum 500)" : ""} × ฿15 = ${money(b.feeDueSatang)}${b.feeCollectedSatang ? ` − ${money(b.feeCollectedSatang)} already deducted` : ""}${b.feeOutstandingSatang ? ` − ${money(b.feeOutstandingSatang)} carried forward` : ""}`;
+  const feeFormula = `Deducted from the organizer: ${money(b.feeDueSatang)} due${b.feeCollectedSatang ? ` − ${money(b.feeCollectedSatang)} already deducted` : ""}`;
 
   // Where this cycle's money goes — one bar, segments add up to 100% of money in.
   const segments = [
     { key: "payout", label: "Payout this cycle", value: b.payoutSatang, tone: "bg-primary" },
     { key: "refund", label: "Refunds", value: refunds + adj + Math.max(-carried, 0), tone: "bg-destructive/70" },
-    { key: "gateway", label: "Gateway fee", value: gateway, tone: "bg-warning/70" },
     { key: "fee", label: "MyTrails fee", value: b.feeToDeductSatang, tone: "bg-success" },
   ].filter(x => x.value > 0);
   const total = Math.max(segments.reduce((t, x) => t + x.value, 0), base);
@@ -197,13 +200,12 @@ function Waterfall({ event, cycle }: { event: ScheduledEvent; cycle?: ScheduledC
   type Row = { label: string; value: number; sign: 1 | -1; hint?: string; tone?: string };
   const rows: Row[] = [
     ...(carried > 0 ? [{ label: "Balance carried from earlier cycles", value: carried, sign: 1 as const, hint: "Money left over from previous cycles, not yet paid out" }] : []),
-    { label: "Collected from runners this cycle", value: gross, sign: 1, hint: `${newRunners.toLocaleString()} new paid registrations since ${Number.isFinite(prevCut) ? date(new Date(prevCut).toISOString()) : "registration opened"}` },
+    { label: "Ticket sales this round", value: gross, sign: 1, hint: `${newRunners.toLocaleString()} new paid registrations since ${Number.isFinite(prevCut) ? date(new Date(prevCut).toISOString()) : "registration opened"}` },
     ...(repay ? [{ label: "Organizer repayments", value: repay, sign: 1 as const, hint: "Paid back by the organizer this cycle" }] : []),
-    { label: "Payment gateway fee", value: gateway, sign: -1, tone: "bg-warning/70", hint: `Omise ${(GATEWAY_RATE * 100).toFixed(2)}% · organizer's cost, deducted when the money arrives` },
     ...(refunds ? [{ label: "Refunds to runners", value: refunds, sign: -1 as const, tone: "bg-destructive/70" }] : []),
     ...(adj ? [{ label: "Refunds after cutoff", value: adj, sign: -1 as const, tone: "bg-destructive/70", hint: "Settled after cutoff, before this transfer" }] : []),
     ...(carried < 0 ? [{ label: "Owed from earlier cycles", value: -carried, sign: -1 as const, tone: "bg-destructive/70", hint: "Earlier refunds exceeded the money held" }] : []),
-    { label: "MyTrails fee this cycle", value: b.feeToDeductSatang, sign: -1, tone: "bg-success", hint: feeFormula },
+    ...(b.feeToDeductSatang ? [{ label: "MyTrails fee this cycle", value: b.feeToDeductSatang, sign: -1 as const, tone: "bg-success", hint: feeFormula }] : []),
   ];
 
   return <div className="space-y-5">
@@ -225,12 +227,12 @@ function Waterfall({ event, cycle }: { event: ScheduledEvent; cycle?: ScheduledC
         <td className="py-2.5 text-right text-xs tabular-nums text-muted-foreground">{pct(r.value)}</td>
       </tr>)}</tbody>
       <tfoot><tr>
-        <td className="pt-3 font-semibold"><span className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-sm", b.recoveryDueSatang ? "bg-destructive" : "bg-primary")} />{b.recoveryDueSatang ? "Organizer owes MyTrails" : "Payout to organizer this cycle"}</span></td>
+        <td className="pt-3 font-semibold"><span className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-sm", b.recoveryDueSatang ? "bg-destructive" : "bg-primary")} />{b.recoveryDueSatang ? "Organizer owes MyTrails" : "Payout to organizer this round"}</span></td>
         <td className={cn("whitespace-nowrap pt-3 text-right text-lg font-bold tabular-nums", b.recoveryDueSatang ? "text-destructive" : "text-primary")}>{money(b.recoveryDueSatang || b.payoutSatang)}</td>
         <td className="pt-3 text-right text-xs tabular-nums text-muted-foreground">{b.recoveryDueSatang ? "" : pct(b.payoutSatang)}</td>
       </tr></tfoot>
     </table>
-    {b.feeOutstandingSatang > 0 && <p className="rounded-lg bg-warning/10 p-3 text-xs">Not enough money to cover the full fee. {money(b.feeOutstandingSatang)} carries forward to the next cycle.</p>}
+    <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">Service fees are not part of this payout. The {fromRunners.runners.toLocaleString()} runners in this round paid MyTrails <span className="font-medium text-foreground">{money(fromRunners.total)}</span> at checkout ({money(fromRunners.system)} system fee + {money(fromRunners.processing)} payment processing).</p>
   </div>;
 }
 
@@ -250,16 +252,18 @@ function SourceTable({ event, cycle }: { event: ScheduledEvent; cycle?: Schedule
     <tbody>{[...groups.values()].sort((a, b) => a.day.localeCompare(b.day)).flatMap(g => [<tr key={g.kind + g.day} className="border-b border-border/60">
       <td className="py-2">{date(g.day)}</td><td className="py-2">{label[g.kind]} <span className="text-xs text-muted-foreground">· via {g.kind === "repayment" ? "bank transfer" : "Omise"}</span></td><td className="py-2 text-right tabular-nums">{g.count}</td>
       <td className={cn("py-2 text-right tabular-nums", g.kind === "refund" && "text-destructive")}>{g.kind === "refund" ? "−" : ""}{money(g.kind === "sale" ? grossOf(g.total) : g.total)}</td></tr>,
-      ...(g.kind === "sale" ? [<tr key={"fee" + g.day} className="border-b border-border/60 text-muted-foreground"><td className="py-2" /><td className="py-2 text-xs">Gateway fee {(GATEWAY_RATE * 100).toFixed(2)}% · net settled {money(g.total)}</td><td /><td className="py-2 text-right text-xs tabular-nums text-destructive">−{money(grossOf(g.total) - g.total)}</td></tr>] : [])])}</tbody>
+      ...(g.kind === "sale" && GATEWAY_RATE > 0 ? [<tr key={"fee" + g.day} className="border-b border-border/60 text-muted-foreground"><td className="py-2" /><td className="py-2 text-xs">Gateway fee {(GATEWAY_RATE * 100).toFixed(2)}% · net settled {money(g.total)}</td><td /><td className="py-2 text-right text-xs tabular-nums text-destructive">−{money(grossOf(g.total) - g.total)}</td></tr>] : [])])}</tbody>
   </table>{after > 0 && <p className="mt-2 text-xs text-muted-foreground">{after} transactions after cutoff roll into the next cycle.</p>}</div>;
 }
 
 export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvancePayoutDate, go }: { event: ScheduledEvent; cycle?: ScheduledCycle; actor: ScheduledActor; now: string; onAction: (a: ScheduledAction) => void; onAdvancePayoutDate: () => void; go: Go }) {
-  const [reference, setReference] = useState(() => `KB-${(cycle?.id ?? "nov").slice(0, 3).toUpperCase()}-${event.bankAccount.slice(-4)}`), [evidence, setEvidence] = useState("transfer-slip-sample.pdf"), [reason, setReason] = useState("");
+  const [reference, setReference] = useState(() => `KB-${(cycle?.id ?? "").slice(5).replace("-", "")}-${event.bankAccount.slice(-4)}`), [evidence, setEvidence] = useState("transfer-slip-sample.pdf"), [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(() => new Date(Date.parse(now) + 7 * 3600_000).toISOString().slice(0, 16));
   const isOp = actor === "operator", b = cycleCalc(event, cycle), si = stepIndex(cycle);
   const latest = event.cycles.at(-1), allDone = event.cycles.every(completedCycle);
-  const nextMonth = (() => { const d = new Date((latest?.window.payoutDate ?? "2026-10-07") + "T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); })();
+  const following = latest ? nextTwiceMonthly(latest.window.payoutDate) : undefined;
+  // First round for a new event: the round that today's registrations fall into.
+  const firstRun = (() => { const r = roundFor(now.slice(0, 10)); return { cycleId: r.payoutDate, payoutMonth: r.payoutDate.slice(0, 7), payDay: Number(r.payoutDate.slice(8)) as 10 | 25, ...r }; })();
   const act = (type: "cutoff" | "submit" | "approve" | "complete-zero" | "retry") => cycle && onAction({ type, cycleId: cycle.id });
   const roleHint = (_need: ScheduledActor) => null;
 
@@ -267,17 +271,15 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><button className="text-sm text-muted-foreground hover:text-foreground" onClick={() => go("/queue")}>← Payout queue</button>
         <h2 className="mt-2 text-2xl font-bold">{event.name}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{event.organizer} · Payout day {event.policy.payDay} · {event.bankAccount} {event.bankVerified ? <span className="text-success">· Verified</span> : <span className="text-destructive">· Not verified</span>}</p></div>
+        <p className="mt-1 text-sm text-muted-foreground">{event.organizer} · Paid on the 10th and 25th · {event.bankAccount} {event.bankVerified ? <span className="text-success">· Verified</span> : <span className="text-destructive">· Not verified</span>}</p></div>
       <StatusBadge status={eventStatus(event, cycle)} className="text-sm" />
     </div>
 
     {event.cycles.length > 0 && <div className="flex flex-wrap gap-2">{event.cycles.map(c => <Button key={c.id} size="sm" variant={cycle?.id === c.id ? "default" : "outline"} onClick={() => go(`/event/${event.id}/${c.id}`)}>{date(c.window.payoutDate)}</Button>)}</div>}
 
-    {!cycle ? <Card><CardHeader><CardTitle>Choose the payout day</CardTitle></CardHeader><CardContent className="space-y-4">
-      <p className="text-sm text-muted-foreground">The organizer selected a schedule at sign-up. It locks after the first cycle opens.</p>
-      <div className="grid gap-3 sm:grid-cols-2">{([7, 22] as const).map(d => <button key={d} disabled={!isOp} onClick={() => onAction({ type: "set-schedule", payDay: d })} className={cn("rounded-xl border p-4 text-left transition-colors", event.policy.payDay === d ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40")}>
-        <p className="font-semibold">Every {d}th</p><p className="mt-1 text-xs text-muted-foreground">{d === 7 ? "Covers money settled up to the end of the previous month" : "Covers money settled up to the 15th"}</p></button>)}</div>
-      <Button disabled={!isOp} onClick={() => onAction({ type: "generate-cycle", cycleId: "nov-2026", payoutMonth: "2026-11" })}>Open first cycle</Button>{roleHint("operator")}
+    {!cycle ? <Card><CardHeader><CardTitle>Open the first payout round</CardTitle></CardHeader><CardContent className="space-y-4">
+      <p className="text-sm text-muted-foreground">Registrations have started. The first round pays on <strong className="text-foreground">{weekday(firstRun.payoutDate)} {date(firstRun.payoutDate)}</strong> and covers payments from {date(firstRun.periodStart)} to {date(firstRun.periodEnd)}. After that the event is paid on every 10th and 25th.</p>
+      <Button disabled={!isOp} onClick={() => onAction({ type: "generate-cycle", cycleId: firstRun.cycleId, payoutMonth: firstRun.payoutMonth, payDay: firstRun.payDay })}>Open first round</Button>{roleHint("operator")}
     </CardContent></Card> : <>
       <Card><CardContent className="p-5"><ol className="grid grid-cols-4 gap-2">{steps.map((s, i) => {
         const done = si > i || si === 4, current = si === i, failed = current && cycle.status === "failed";
@@ -309,9 +311,9 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
               <Button className="w-full" disabled={!isOp || !event.bankVerified || Boolean(event.pendingFinancialItems)} onClick={() => act("submit")}>Approve payout {money(b.payoutSatang)}</Button>{roleHint("operator")}
               {!event.bankVerified && <Button variant="outline" className="w-full" disabled={!isOp} onClick={() => onAction({ type: "verify-bank" })}>Mark account verified</Button>}
               {event.pendingFinancialItems > 0 && <Button variant="outline" className="w-full" onClick={() => go("/exceptions")}>Open exceptions</Button>}</>}
-            {!event.closed && cycle.status === "recovery" && <><p>Refunds exceed the money held. Collect the balance from the organizer before this cycle can close.</p><Button className="w-full" onClick={() => go(`/closing/${event.id}`)}>Record organizer repayment</Button></>}
+            {!event.closed && cycle.status === "recovery" && <><p>Refunds exceed the money held. The organizer has to send the balance back before this round can close.</p><Button className="w-full" onClick={() => go("/repayments")}>Open organizer repayments</Button></>}
             {!event.closed && cycle.status === "approval" && <><p>Amount locked on {dateTime(cycle.snapshot!.preparedAt)}.</p><Button className="w-full" onClick={() => act("approve")}>Approve payout {money(b.payoutSatang)}</Button></>}
-            {!event.closed && cycle.status === "ready" && b.payoutSatang === 0 && <><p>Nothing to transfer — the fee absorbed all available money.</p><Button className="w-full" disabled={!isOp} onClick={() => act("complete-zero")}>Complete without transfer</Button>{roleHint("operator")}</>}
+            {!event.closed && cycle.status === "ready" && b.payoutSatang === 0 && <><p>Nothing to transfer in this round.</p><Button className="w-full" disabled={!isOp} onClick={() => act("complete-zero")}>Complete without transfer</Button>{roleHint("operator")}</>}
             {!event.closed && cycle.status === "ready" && b.payoutSatang > 0 && <>
               <p>Approved {cycle.approvedAt ? dateTime(cycle.approvedAt) : ""}. Transfer <strong>{money(b.payoutSatang)}</strong> to {cycle.snapshot?.bankAccount}, then record the bank confirmation.</p>
               <label className="block text-xs text-muted-foreground" htmlFor="ref">Bank reference</label><Input id="ref" value={reference} onChange={e => setReference(e.target.value)} placeholder="e.g. KB-NOV-0142" />
@@ -327,7 +329,7 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
               <Button variant="outline" className="w-full" onClick={() => go(`/statements/${event.id}/${cycle.id}`)}><FileText className="mr-2 h-4 w-4" />View organizer statement</Button>
               {!event.closed && allDone && (event.eventEnded && eventCalculation(event).cashBalanceSatang <= 0
                 ? <p className="rounded-lg bg-muted p-3 text-xs">No further payouts — event finished and fully paid. <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => go(`/closing/${event.id}`)}>Close the event account →</button></p>
-                : <p className="rounded-lg bg-muted p-3 text-xs">Next payout {date(scheduledWindow(nextMonth, event.policy.payDay).payoutDate)} · covers money settled until {date(scheduledWindow(nextMonth, event.policy.payDay).cutoffAt)}. The system opens it automatically — nothing to do now.</p>)}</>}
+                : <p className="rounded-lg bg-muted p-3 text-xs">Next payout {following ? date(following.payoutDate) : "—"} · covers money settled until {following ? date(scheduledWindow(following.payoutMonth, following.payDay).cutoffAt) : "—"}. The system opens it automatically — nothing to do now.</p>)}</>}
           </CardContent></Card>
 
           <Card><CardHeader><CardTitle className="text-base">Receiving account</CardTitle></CardHeader><CardContent className="space-y-1 text-sm">
@@ -339,7 +341,7 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
           {!event.closed && <details className="rounded-xl border border-dashed border-border p-4 text-sm"><summary className="cursor-pointer font-medium">Demo controls · simulate outside events</summary>
             <div className="mt-3 flex flex-col gap-2">
               <Button size="sm" variant="outline" onClick={onAdvancePayoutDate}>Jump to payout date</Button>
-              <Button size="sm" variant="outline" disabled={!isOp} onClick={() => onAction({ type: "add-transaction", transaction: { id: `extra-${Date.now()}`, registrationId: `extra-${Date.now()}`, kind: "sale", amountSatang: Math.round(120000 * (1 - GATEWAY_RATE)), settledAt: now } })}>New registration ฿1,200</Button>
+              <Button size="sm" variant="outline" disabled={!isOp} onClick={() => onAction({ type: "add-transaction", transaction: { id: `extra-${Date.now()}`, registrationId: `extra-${Date.now()}`, kind: "sale", amountSatang: 120000, settledAt: now } })}>New registration ฿1,200</Button>
               <Button size="sm" variant="outline" disabled={!isOp} onClick={() => onAction({ type: "add-transaction", transaction: { id: `refund-${Date.now()}`, kind: "refund", amountSatang: 3000000, settledAt: cycle.window.cutoffAt }})}>Refund ฿30,000 (before cutoff)</Button>
               <Button size="sm" variant="outline" disabled={!isOp} onClick={() => onAction({ type: "change-bank", account: event.bankAccount.includes("7001") ? "SCB ···4410" : "KBank ···7001" })}>Organizer changes bank account</Button>
             </div></details>}
@@ -355,7 +357,7 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
 
 function activityLabel(m: string) {
   const [type, ...rest] = m.split(" · ");
-  const map: Record<string, string> = { "generate-cycle": "Cycle opened", cutoff: "Cutoff completed", submit: "Payout amount locked", approve: "Payout approved", return: "Sent back", "confirm-transfer": "Bank transfer confirmed", "complete-zero": "Completed without transfer", "bank-failed": "Bank transfer failed", retry: "Transfer retried", "change-bank": "Receiving account changed", "verify-bank": "Receiving account verified", "add-transaction": "Financial transaction recorded", "set-closing-state": "Event status updated", "close-event": "Event account closed", "set-schedule": "Payout day selected" };
+  const map: Record<string, string> = { "generate-cycle": "Round opened", cutoff: "Cutoff completed", submit: "Payout amount locked", approve: "Payout approved", return: "Sent back", "confirm-transfer": "Bank transfer confirmed", "complete-zero": "Completed without transfer", "bank-failed": "Bank transfer failed", retry: "Transfer retried", "change-bank": "Receiving account changed", "verify-bank": "Receiving account verified", "add-transaction": "Financial transaction recorded", "set-closing-state": "Event status updated", "close-event": "Event account closed", "set-schedule": "Payout day selected" };
   return [map[type] ?? type, ...rest].join(" · ");
 }
 
@@ -371,7 +373,7 @@ export function ExceptionsPage({ events, actor, onAction, go }: { events: Schedu
       case "failed": return <Button size="sm" disabled={op} onClick={() => onAction({ type: "retry", cycleId: x.cycle!.id }, x.event.id)}>Retry transfer</Button>;
       case "bank": return <Button size="sm" disabled={op} onClick={() => onAction({ type: "verify-bank" }, x.event.id)}>Mark account verified</Button>;
       case "unmatched": return <Button size="sm" disabled={op} onClick={() => onAction({ type: "set-closing-state", registrationClosed: x.event.registrationClosed, eventEnded: x.event.eventEnded, pendingFinancialItems: 0 }, x.event.id)}>Match to registration MT-4K9Q2D</Button>;
-      case "recovery": return <Button size="sm" onClick={() => go(`/closing/${x.event.id}`)}>Record repayment</Button>;
+      case "recovery": return <Button size="sm" onClick={() => go("/repayments")}>Open repayments</Button>;
       case "returned": return <Button size="sm" onClick={() => go(`/event/${x.event.id}`)}>Prepare again</Button>;
       default: return null;
     }
@@ -406,7 +408,7 @@ export function StatementsPage({ events, eventId, cycleId, go }: { events: Sched
       {byOrg.map(g => <div key={g.o} className="space-y-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.o}</p>
         {g.rows.map(({ e, c }) => <button key={e.id + c.id} onClick={() => go(`/statements/${e.id}/${c.id}`)} className={cn("w-full rounded-lg border p-3 text-left transition-colors", sel && sel.e.id === e.id && sel.c.id === c.id ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40")}>
           <div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-semibold">{e.name}</p><p className="text-sm font-semibold tabular-nums">{money(c.committed!.transferredSatang)}</p></div>
-          <p className="mt-1 text-xs text-muted-foreground">Paid {date(c.window.payoutDate)} · fee {money(c.committed!.feeDeductedSatang)}</p></button>)}</div>)}
+          <p className="mt-1 text-xs text-muted-foreground">Paid {date(c.window.payoutDate)} · payments up to {date(c.window.cutoffAt)}</p></button>)}</div>)}
       {!rows.length && <p className="text-sm text-muted-foreground">No completed payouts yet.</p>}
     </CardContent></Card>
     <div className="space-y-3">
@@ -439,5 +441,50 @@ export function ClosingPage({ events, eventId, actor, now, onAction, go }: { eve
       ].map(([l, ok]) => <li key={String(l)} className="flex items-center gap-2">{ok ? <CheckCircle2 className="h-4 w-4 text-success" /> : <CircleDot className="h-4 w-4 text-muted-foreground" />}<span className={ok ? "" : "text-muted-foreground"}>{l}</span></li>)}</ul></CardContent></Card>
       <ScheduledEventClosing event={sel} actor={actor} now={now} onAction={a => onAction(a, sel.id)} />
     </div>}
+  </div>;
+}
+
+/* ───────────────────────── Page 6 · Organizer repayments ───────────────────────── */
+
+// Refunds made after the money had already gone out. Small ones are netted off the next
+// round; when the next round cannot cover them the organizer has to send the money back.
+export function RepaymentsPage({ events, go }: { events: ScheduledEvent[]; go: Go }) {
+  const rows = events.filter(e => !e.closed).map(e => {
+    const calc = eventCalculation(e);
+    const lastPaid = e.cycles.filter(c => c.committed && c.committed.transferredSatang > 0).at(-1);
+    const lateRefunds = lastPaid ? e.transactions.filter(t => t.kind === "refund" && Date.parse(t.settledAt) > Date.parse(lastPaid.window.cutoffAt)) : [];
+    const refunded = lateRefunds.reduce((s, t) => s + t.amountSatang, 0);
+    return { e, calc, lastPaid, refunded, count: lateRefunds.length };
+  }).filter(r => r.refunded > 0 || r.calc.recoveryDueSatang > 0);
+  const owing = rows.filter(r => r.calc.recoveryDueSatang > 0), netted = rows.filter(r => r.calc.recoveryDueSatang === 0);
+  const totalOwed = owing.reduce((s, r) => s + r.calc.recoveryDueSatang, 0);
+  return <div className="space-y-6">
+    <div className="grid gap-4 sm:grid-cols-3">{[
+      ["Organizers owe MyTrails", money(totalOwed), `${owing.length} event${owing.length === 1 ? "" : "s"} · refunds exceed the money still held`],
+      ["Netted from the next round", money(netted.reduce((s, r) => s + r.refunded, 0)), `${netted.length} event${netted.length === 1 ? "" : "s"} · no transfer back needed`],
+      ["Runners waiting on a repayment", owing.length ? "On hold" : "None", owing.length ? "Refund goes out once the organizer has paid back" : "Every approved refund is covered"],
+    ].map(([l, v, n]) => <Card key={l}><CardContent className="p-5"><p className="text-sm text-muted-foreground">{l}</p><p className="mt-2 text-2xl font-bold tabular-nums">{v}</p><p className="mt-1 text-xs text-muted-foreground">{n}</p></CardContent></Card>)}</div>
+
+    <Card><CardHeader><CardTitle>Repayment required</CardTitle><p className="text-sm text-muted-foreground">Money for these registrations was already transferred. The organizer sends it back, then MyTrails refunds the runners.</p></CardHeader>
+      <CardContent className="overflow-x-auto p-0">
+        {owing.length ? <table className="w-full min-w-[720px] text-sm">
+          <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Last transfer</th><th className="px-4 py-3 text-right font-medium">Refunded since</th><th className="px-4 py-3 text-right font-medium">Organizer owes</th><th className="px-4 py-3" /></tr></thead>
+          <tbody>{owing.map(({ e, calc, lastPaid, refunded }) => <tr key={e.id} className="border-b border-border">
+            <td className="px-4 py-3"><p className="font-semibold">{e.name}</p><p className="text-xs text-muted-foreground">{e.organizer} · {e.bankAccount}</p></td>
+            <td className="px-4 py-3 text-xs">{lastPaid ? <><p className="font-medium">{money(lastPaid.committed!.transferredSatang)}</p><p className="text-muted-foreground">{date(lastPaid.window.payoutDate)} · {lastPaid.transfer?.reference}</p></> : "—"}</td>
+            <td className="px-4 py-3 text-right tabular-nums">{money(refunded)}</td>
+            <td className="px-4 py-3 text-right font-semibold tabular-nums text-destructive">{money(calc.recoveryDueSatang)}</td>
+            <td className="px-4 py-3 text-right"><div className="flex justify-end gap-2"><Button size="sm" onClick={() => go(`/closing/${e.id}`)}>Record repayment</Button><Button size="sm" variant="outline" onClick={() => go(`/event/${e.id}`)}>Open payout</Button></div></td>
+          </tr>)}</tbody></table> : <p className="flex items-center gap-2 p-6 text-sm"><CheckCircle2 className="h-4 w-4 text-success" />No organizer owes money.</p>}
+      </CardContent></Card>
+
+    <Card><CardHeader><CardTitle className="text-base">Netted from the next round</CardTitle><p className="text-sm text-muted-foreground">Refunds after a transfer that new sales cover. They reduce the next payout — the organizer does not transfer anything.</p></CardHeader>
+      <CardContent className="space-y-2">
+        {netted.length ? netted.map(({ e, refunded, count, lastPaid }) => <button key={e.id} onClick={() => go(`/event/${e.id}`)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-left text-sm transition-colors hover:bg-muted/40">
+          <span><span className="font-semibold">{e.name}</span><span className="block text-xs text-muted-foreground">{e.organizer} · {count} refund{count === 1 ? "" : "s"} after the {lastPaid ? date(lastPaid.window.payoutDate) : ""} transfer</span></span>
+          <span className="font-semibold tabular-nums">−{money(refunded)}</span></button>) : <p className="text-sm text-muted-foreground">Nothing to net off.</p>}
+      </CardContent></Card>
+
+    <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">Open question from the 25 Dec 2026 meeting: what happens when an organizer does not send the money back is not decided. This page only tracks the amount and records the repayment.</p>
   </div>;
 }

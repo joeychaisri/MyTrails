@@ -2,23 +2,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { ScheduledCycle, ScheduledEvent } from "@/lib/payout-scheduled/types";
 import { money, date } from "@/views/admin/payout-scheduled/format";
-import { GATEWAY_RATE, grossOf } from "./shared";
+import { cycleRunnerFees, grossOf } from "./shared";
+import { nextTwiceMonthly } from "@/lib/payout-scheduled/schedule";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 // Thai explanations for each statement row (demo help for presentations).
 const rowHelp: [string, string][] = [
   ["Payout period ends", "วันตัดยอดของรอบนี้ — นับเฉพาะเงินที่เข้ามาจนถึงวันนี้ เงินที่เข้าหลังจากนี้ไปอยู่รอบถัดไป"],
-  ["Scheduled payout date", "วันที่โอนเงินรอบนี้ให้ผู้จัด (วันที่ 7 หรือ 22 ตามที่เลือกไว้ ไม่เลื่อนแม้ตรงวันหยุด)"],
+  ["Scheduled payout date", "วันที่โอนเงินรอบนี้ให้ผู้จัด (ทุกวันที่ 10 และ 25 ไม่เลื่อนแม้ตรงวันหยุด)"],
   ["Next scheduled payout", "วันโอนรอบถัดไป ถ้ายังมีเงินเข้ามาเพิ่ม"],
-  ["Collected from runners this period", "ค่าสมัครที่นักวิ่งจ่ายเข้ามาในรอบนี้ (ยอดเต็มก่อนหักค่าธรรมเนียมใดๆ)"],
-  ["Payment gateway fee", "ค่าธรรมเนียมบัตรเครดิต/PromptPay ที่ Omise หรือ Stripe หักไปตั้งแต่ตอนเงินเข้า เป็นต้นทุนของผู้จัด MyTrails ไม่ได้รับส่วนนี้"],
+  ["Ticket sales this period", "ค่าสมัครที่นักวิ่งจ่ายเข้ามาในรอบนี้ ผู้จัดได้เต็มจำนวน เพราะค่าบริการนักวิ่งจ่ายเพิ่มเองตอนชำระเงิน"],
+  ["Service fees paid by runners", "ค่าระบบต่อหัวและค่ารับชำระที่นักวิ่งจ่ายเพิ่มให้ MyTrails ตอนชำระเงิน แสดงให้ทราบเท่านั้น ไม่ได้หักจากยอดของผู้จัด"],
   ["Refunds this period", "เงินที่คืนให้นักวิ่งในรอบนี้ ถูกหักออกจากยอดโอน"],
   ["Organizer payments this period", "เงินที่ผู้จัดโอนคืนให้ MyTrails ในรอบนี้ เช่น กรณียอดติดลบเพราะคืนเงินนักวิ่งหลังจากโอนไปแล้ว"],
   ["Post-cutoff refund adjustment", "คืนเงินที่เกิดหลังวันตัดยอดแต่ก่อนโอน ระบบหักออกจากรอบนี้เลย เพื่อไม่ให้โอนเงินที่ต้องคืนนักวิ่งไป"],
-  ["Platform fee deducted this cycle", "ค่าบริการ MyTrails ที่หักในรอบนี้ (฿15 ต่อนักวิ่งที่จ่ายเงิน ขั้นต่ำ 500 คน = ฿7,500) รอบแรกหักขั้นต่ำ รอบหลังหักเพิ่มเฉพาะคนที่เกิน 500"],
-  ["Platform fees collected to date", "ค่าบริการที่หักไปแล้วทั้งหมดตั้งแต่รอบแรกจนถึงรอบนี้"],
-  ["Fee carried forward", "ค่าบริการที่ยังหักไม่ได้เพราะเงินรอบนี้ไม่พอ จะยกไปหักรอบหน้า"],
   ["Transferred this cycle", "ยอดที่โอนเข้าบัญชีผู้จัดจริงในรอบนี้"],
   ["Total transferred to date", "ยอดที่โอนให้ผู้จัดแล้วทั้งหมดตั้งแต่รอบแรกจนถึงรอบนี้"],
   ["Receiving account", "บัญชีธนาคารของผู้จัดที่รับโอน (ยืนยันชื่อบัญชีแล้ว)"],
@@ -40,20 +38,18 @@ export default function PayoutStatement({event,cycle}:{event:ScheduledEvent;cycl
   const previousCutoff=previous.at(-1)?.window.cutoffAt;
   const sourceIds=new Set(snapshot?.sourceTransactionIds??[]);
   const transactions=event.transactions.filter(t=>sourceIds.has(t.id) && Date.parse(t.settledAt)<=Date.parse(cycle.window.cutoffAt) && (!previousCutoff || Date.parse(t.settledAt)>Date.parse(previousCutoff)));
-  const nextDate=new Date(cycle.window.payoutDate+"T12:00:00Z");nextDate.setUTCMonth(nextDate.getUTCMonth()+1);
+  const next=nextTwiceMonthly(cycle.window.payoutDate);
+  const fromRunners=cycleRunnerFees(event,cycle);
   const total=(kind:"sale"|"refund"|"repayment")=>transactions.filter(t=>t.kind===kind).reduce((sum,t)=>sum+t.amountSatang,0);
   const rows:[string,string][]=[
     ["Payout period ends",date(cycle.window.cutoffAt)],
     ["Scheduled payout date",date(cycle.window.payoutDate)],
-    ["Next scheduled payout",event.closed?"No further payouts scheduled":date(nextDate.toISOString())+" · if a balance remains"],
-    ["Collected from runners this period",money(grossOf(total("sale")))],
-    [`Payment gateway fee (${(GATEWAY_RATE*100).toFixed(2)}%)`,"−"+money(grossOf(total("sale"))-total("sale"))],
+    ["Next scheduled payout",event.closed?"No further payouts scheduled":date(next.payoutDate)+" · if a balance remains"],
+    ["Ticket sales this period",money(grossOf(total("sale")))],
     ["Refunds this period",money(total("refund"))],
     ["Organizer payments this period",money(total("repayment"))],
     ["Post-cutoff refund adjustment",money(snapshot?.calculation.postCutoffRefundAdjustmentSatang??0)],
-    ["Platform fee deducted this cycle",money(cycle.committed.feeDeductedSatang)],
-    ["Platform fees collected to date",money(previous.reduce((s,c)=>s+c.committed!.feeDeductedSatang,0)+cycle.committed.feeDeductedSatang)],
-    ["Fee carried forward",money(snapshot?.calculation.feeOutstandingSatang??0)],
+    ["Service fees paid by runners",money(fromRunners.total)+" · not deducted"],
     ["Transferred this cycle",money(cycle.committed.transferredSatang)],
     ["Total transferred to date",money(previous.reduce((s,c)=>s+c.committed!.transferredSatang,0)+cycle.committed.transferredSatang)],
     ["Receiving account",snapshot?.bankAccount??event.bankAccount],

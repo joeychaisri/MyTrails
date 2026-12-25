@@ -1,82 +1,96 @@
 import type { ScheduledAction, ScheduledDemoState, ScheduledEvent, ScheduledTransaction } from "@/lib/payout-scheduled/types";
 import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
-import { GATEWAY_RATE } from "./shared";
 
-// Demo "today": Saturday 7 Nov 2026, 12:00 Bangkok — the November payout day. Payout days are fixed (7th / 22nd).
-export const DEMO_NOW = "2026-11-07T05:00:00Z";
+// Demo "today": Monday 25 Jan 2027, 12:00 Bangkok — a payout day.
+// Every event is paid twice a month, on the 10th and the 25th (agreed 25 Dec 2026).
+// Cut-off is this prototype's assumption: money settled on days 1–15 is paid on the 25th,
+// money settled from the 16th to month-end is paid on the 10th of the next month.
+// Runners pay the service fees on top of the ticket, so the ledger holds full ticket
+// prices and nothing is deducted from the organizer.
+export const DEMO_NOW = "2027-01-25T05:00:00Z";
 // Seeded actions happen earlier the same morning (09:00 Bangkok).
-const SEED_AT = "2026-11-07T02:00:00Z";
+const SEED_AT = "2027-01-25T02:00:00Z";
 export const OPERATOR = "Admin (owner)";
 export const APPROVER = OPERATOR;
+export const RUN_NOW = { cycleId: "2027-01-25", payoutMonth: "2027-01", payDay: 25 } as const;
+const RUN_PREV = { cycleId: "2027-01-10", payoutMonth: "2027-01", payDay: 10 } as const;
+const RUN_NEXT = { cycleId: "2027-02-10", payoutMonth: "2027-02", payDay: 10 } as const;
+// Settlement dates inside each run's period.
+const IN_PREV = "2026-12-22T03:00:00Z"; // 16–31 Dec → paid 10 Jan
+const IN_NOW = "2027-01-11T03:00:00Z";  // 1–15 Jan  → paid 25 Jan
+const IN_NEXT = "2027-01-20T03:00:00Z"; // 16–31 Jan → paid 10 Feb
 
 function sales(prefix: string, count: number, priceThb: number, date: string, start = 0): ScheduledTransaction[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `${prefix}-sale-${start + i}`, registrationId: `${prefix}-runner-${start + i}`, kind: "sale",
-    amountSatang: Math.round(priceThb * 100 * (1 - GATEWAY_RATE)), settledAt: date,
+    amountSatang: priceThb * 100, settledAt: date,
   }));
 }
-const base = (id: string, name: string, organizer: string, bank: string, count: number, price: number, payDay: 7 | 22 = 7): ScheduledEvent => ({
-  id, name, organizer, policy: { payDay, feePerParticipantSatang: 1500, minimumParticipants: 500, countBasis: "ever-paid" },
+const base = (id: string, name: string, organizer: string, bank: string, count: number, price: number, settled = IN_NOW): ScheduledEvent => ({
+  id, name, organizer, policy: { payDay: 10, feePerParticipantSatang: 0, minimumParticipants: 0, countBasis: "ever-paid" },
   bankAccount: bank, bankVersion: 1, bankVerified: true, registrationClosed: false, eventEnded: false, pendingFinancialItems: 0,
-  transactions: sales(id, count, price, "2026-10-12T03:00:00Z"), cycles: [], closed: false, activity: [],
+  transactions: sales(id, count, price, settled), cycles: [], closed: false, activity: [],
 });
 const act = (e: ScheduledEvent, a: ScheduledAction, actor: "operator" | "approver" = "operator", now = SEED_AT) =>
   reduceScheduledEvent(e, a, { actor, actorId: actor === "operator" ? OPERATOR : APPROVER, now, singleAdmin: true });
 
-const openNov = (e: ScheduledEvent) => act(act(e, { type: "generate-cycle", cycleId: "nov-2026", payoutMonth: "2026-11" }), { type: "cutoff", cycleId: "nov-2026" });
-function paidOct(e: ScheduledEvent, ref: string) {
-  e.transactions = e.transactions.map(t => ({ ...t, settledAt: "2026-09-14T03:00:00Z" }));
-  const at = "2026-10-07T02:00:00Z";
-  e = act(e, { type: "generate-cycle", cycleId: "oct-2026", payoutMonth: "2026-10" }, "operator", at);
-  e = act(e, { type: "cutoff", cycleId: "oct-2026" }, "operator", at);
-  e = act(e, { type: "submit", cycleId: "oct-2026" }, "operator", at);
-  e = act(e, { type: "approve", cycleId: "oct-2026" }, "approver", "2026-10-07T02:30:00Z");
-  return act(e, { type: "confirm-transfer", cycleId: "oct-2026", reference: ref, confirmedAt: "2026-10-07T04:00:00Z", evidenceName: `${ref}.pdf` }, "operator", "2026-10-07T04:00:00Z");
+const openNow = (e: ScheduledEvent) => act(act(e, { type: "generate-cycle", ...RUN_NOW }), { type: "cutoff", cycleId: RUN_NOW.cycleId });
+// Paid in full on the 10 Jan run.
+function paidPrev(e: ScheduledEvent, ref: string) {
+  const at = "2027-01-10T02:00:00Z";
+  e = act(e, { type: "generate-cycle", ...RUN_PREV }, "operator", at);
+  e = act(e, { type: "cutoff", cycleId: RUN_PREV.cycleId }, "operator", at);
+  e = act(e, { type: "submit", cycleId: RUN_PREV.cycleId }, "operator", at);
+  e = act(e, { type: "approve", cycleId: RUN_PREV.cycleId }, "approver", "2027-01-10T02:30:00Z");
+  return act(e, { type: "confirm-transfer", cycleId: RUN_PREV.cycleId, reference: ref, confirmedAt: "2027-01-10T04:00:00Z", evidenceName: `${ref}.pdf` }, "operator", "2027-01-10T04:00:00Z");
 }
 
 function createSeed(): ScheduledDemoState {
-  // 1. Ready for Operator review
-  const review = openNov(base("doi-inthanon", "Doi Inthanon Trail 2026", "Northern Trail Club", "KBank ···4821", 620, 1500));
+  // 1. Ready for review
+  const review = openNow(base("doi-inthanon", "Doi Inthanon Trail 2027", "Northern Trail Club", "KBank ···4821", 620, 1500));
   // 2. Second event ready for review
-  const approval = openNov(base("khao-yai", "Khao Yai Ultra 2026", "Khao Yai Adventure Co.", "SCB ···7730", 450, 1800));
+  const approval = openNow(base("khao-yai", "Khao Yai Ultra 2027", "Khao Yai Adventure Co.", "SCB ···7730", 450, 1800));
   // 3. Approved, ready to record the bank transfer
-  let ready = openNov(base("chiang-dao", "Chiang Dao Night Run", "Siam Run Series", "BBL ···1056", 800, 900));
-  ready = act(act(ready, { type: "submit", cycleId: "nov-2026" }), { type: "approve", cycleId: "nov-2026" }, "approver");
-  // 4. Second cycle: paid in October, 300 more runners joined since
-  let growth = paidOct(base("pong-yaeng", "Pong Yaeng Trail 2026", "Trail Events Co.", "KBank ···2290", 300, 1200), "KB-OCT-0087");
-  growth.transactions.push(...sales("pong-yaeng", 300, 1200, "2026-10-20T03:00:00Z", 300));
-  growth = openNov(growth);
-  // 5. Small event: money collected is less than the 500-runner minimum fee — fee carries forward
-  const shortage = openNov(base("phu-kradueng", "Phu Kradueng Fun Run", "Loei Outdoor", "KTB ···6612", 10, 450));
-  // 6. October run: bank rejected the approved transfer — still unpaid, carried over
-  let failed = base("mae-hong-son", "Mae Hong Son Ridge Run", "Ridge Runners Thailand", "TTB ···3348", 520, 1600);
-  failed.transactions = failed.transactions.map(t => ({ ...t, settledAt: "2026-09-20T03:00:00Z" }));
-  const oct = "2026-10-07T02:00:00Z";
-  failed = act(failed, { type: "generate-cycle", cycleId: "oct-2026", payoutMonth: "2026-10" }, "operator", oct);
-  failed = act(failed, { type: "cutoff", cycleId: "oct-2026" }, "operator", oct);
-  failed = act(failed, { type: "submit", cycleId: "oct-2026" }, "operator", oct);
-  failed = act(failed, { type: "approve", cycleId: "oct-2026" }, "approver", oct);
-  failed = act(failed, { type: "bank-failed", cycleId: "oct-2026", reason: "Receiving bank returned the transfer: account name does not match." }, "operator", "2026-10-07T05:00:00Z");
+  let ready = openNow(base("chiang-dao", "Chiang Dao Night Run", "Siam Run Series", "BBL ···1056", 800, 900));
+  ready = act(act(ready, { type: "submit", cycleId: RUN_NOW.cycleId }), { type: "approve", cycleId: RUN_NOW.cycleId }, "approver");
+  // 4. Second round: paid on 10 Jan, 300 more runners joined in 1–15 Jan
+  let growth = paidPrev(base("pong-yaeng", "Pong Yaeng Trail 2027", "Trail Events Co.", "KBank ···2290", 300, 1200, IN_PREV), "KB-0110-0087");
+  growth.transactions.push(...sales("pong-yaeng", 300, 1200, IN_NOW, 300));
+  growth = openNow(growth);
+  // 5. Small event — no minimum under the per-runner model, so it is simply paid what it collected
+  const small = openNow(base("phu-kradueng", "Phu Kradueng Fun Run", "Loei Outdoor", "KTB ···6612", 10, 450));
+  // 6. 10 Jan run: bank rejected the approved transfer — still unpaid, carried over
+  let failed = base("mae-hong-son", "Mae Hong Son Ridge Run", "Ridge Runners Thailand", "TTB ···3348", 520, 1600, IN_PREV);
+  const prevAt = "2027-01-10T02:00:00Z";
+  failed = act(failed, { type: "generate-cycle", ...RUN_PREV }, "operator", prevAt);
+  failed = act(failed, { type: "cutoff", cycleId: RUN_PREV.cycleId }, "operator", prevAt);
+  failed = act(failed, { type: "submit", cycleId: RUN_PREV.cycleId }, "operator", prevAt);
+  failed = act(failed, { type: "approve", cycleId: RUN_PREV.cycleId }, "approver", prevAt);
+  failed = act(failed, { type: "bank-failed", cycleId: RUN_PREV.cycleId, reason: "Receiving bank returned the transfer: account name does not match." }, "operator", "2027-01-10T05:00:00Z");
   // 7. Receiving account changed after approval — must re-verify and re-approve
-  let bank = openNov(base("suan-phueng", "Suan Phueng Forest Run", "Ratchaburi Runners", "GSB ···9021", 510, 1100));
-  bank = act(act(bank, { type: "submit", cycleId: "nov-2026" }), { type: "approve", cycleId: "nov-2026" }, "approver");
+  let bank = openNow(base("suan-phueng", "Suan Phueng Forest Run", "Ratchaburi Runners", "GSB ···9021", 510, 1100));
+  bank = act(act(bank, { type: "submit", cycleId: RUN_NOW.cycleId }), { type: "approve", cycleId: RUN_NOW.cycleId }, "approver");
   bank = act(bank, { type: "change-bank", account: "KBank ···5512" });
   // 8. Bank credit that could not be matched to a registration
-  const unmatched = openNov(base("doi-suthep", "Doi Suthep Vertical", "Chiang Mai Vertical Club", "SCB ···4410", 560, 1300));
+  const unmatched = openNow(base("doi-suthep", "Doi Suthep Vertical", "Chiang Mai Vertical Club", "SCB ···4410", 560, 1300));
   unmatched.pendingFinancialItems = 1;
-  // 9. Cancelled event: refunds after the October payout leave a negative balance
-  let recovery = paidOct(base("kanchanaburi", "Kanchanaburi River Trail (Cancelled)", "River Trail Events", "BAY ···7784", 300, 1000), "BAY-OCT-0412");
-  recovery = act(recovery, { type: "add-transaction", transaction: { id: "kanchanaburi-refund-batch", kind: "refund", amountSatang: 6000000, settledAt: "2026-10-18T03:00:00Z" } }, "operator", "2026-10-18T03:00:00Z");
-  recovery = openNov(recovery);
+  // 9. Refunds after money was already transferred: cancelled event, organizer must send money back
+  let recovery = paidPrev(base("kanchanaburi", "Kanchanaburi River Trail (Cancelled)", "River Trail Events", "BAY ···7784", 300, 1000, IN_PREV), "BAY-0110-0412");
+  recovery = act(recovery, { type: "add-transaction", transaction: { id: "kanchanaburi-refund-batch", kind: "refund", amountSatang: 6000000, settledAt: "2027-01-13T03:00:00Z" } }, "operator", "2027-01-13T03:00:00Z");
+  recovery = openNow(recovery);
   recovery.registrationClosed = true; recovery.eventEnded = true;
-  // 10. Finished event, fully paid — ready to close the account
-  const done = paidOct(base("koh-chang", "Koh Chang Coastal Run", "Island Run Co.", "KBank ···3009", 520, 1000), "KB-OCT-0102");
+  // 10. A few single refunds after the 10 Jan transfer — smaller than new sales, so they are netted off this round
+  let netted = paidPrev(base("khao-kho", "Khao Kho Mountain Trail", "Phetchabun Trail Team", "KBank ···6630", 380, 1700, IN_PREV), "KB-0110-0131");
+  netted.transactions.push(...sales("khao-kho", 40, 1700, IN_NOW, 380));
+  netted = act(netted, { type: "add-transaction", transaction: { id: "khao-kho-refund-1", kind: "refund", amountSatang: 3 * 119000, settledAt: "2027-01-12T03:00:00Z" } }, "operator", "2027-01-12T03:00:00Z");
+  netted = openNow(netted);
+  // 11. Finished event, fully paid — ready to close the account
+  const done = paidPrev(base("koh-chang", "Koh Chang Coastal Run", "Island Run Co.", "KBank ···3009", 520, 1000, IN_PREV), "KB-0110-0102");
   done.registrationClosed = true; done.eventEnded = true;
-  // 12–13. Day-22 schedule: 23 Nov run (22nd is a Sunday) — before cutoff, so amounts are estimates
-  const huaHin = act(base("hua-hin", "Hua Hin Beach Run 2026", "Seaside Events Co.", "SCB ···2207", 700, 900, 22), { type: "generate-cycle", cycleId: "nov-2026", payoutMonth: "2026-11" });
-  const khaoKho = act(base("khao-kho", "Khao Kho Mountain Trail", "Phetchabun Trail Team", "KBank ···6630", 380, 1700, 22), { type: "generate-cycle", cycleId: "nov-2026", payoutMonth: "2026-11" });
-  // 11. New event: payout day not chosen yet
-  const setup = base("nan-highland", "Nan Highland Trail 2027", "Nan Mountain Runners", "KTB ···8820", 120, 1400);
-  return { version: 1, events: [review, approval, ready, growth, shortage, failed, bank, unmatched, recovery, done, huaHin, khaoKho, setup] };
+  // 12. Next run (10 Feb): still collecting, so amounts are estimates
+  const huaHin = act(base("hua-hin", "Hua Hin Beach Run 2027", "Seaside Events Co.", "SCB ···2207", 700, 900, IN_NEXT), { type: "generate-cycle", ...RUN_NEXT });
+  // 13. New event: first registrations, no payout round opened yet
+  const setup = base("nan-highland", "Nan Highland Trail 2027", "Nan Mountain Runners", "KTB ···8820", 120, 1400, IN_NEXT);
+  return { version: 1, events: [review, approval, ready, growth, small, failed, bank, unmatched, recovery, netted, done, huaHin, setup] };
 }
 export const demoSeed = createSeed();

@@ -1,5 +1,7 @@
 export type MoneySatang = number;
-export type PayDay = 7 | 22;
+// 7 / 22: one payout a month on the organizer's chosen day (earlier demos).
+// 10 / 25: every event is paid on both days (agreed 25 Dec 2026).
+export type PayDay = 7 | 22 | 10 | 25;
 export interface ScheduledTransaction { id: string; kind: "sale" | "refund" | "repayment"; amountSatang: MoneySatang; settledAt: string; registrationId?: string }
 export interface ScheduledPolicy { payDay: PayDay; feePerParticipantSatang: MoneySatang; minimumParticipants: number; countBasis: "ever-paid" }
 export interface CommittedCycle { id: string; cutoffAt: string; feeDeductedSatang: MoneySatang; transferredSatang: MoneySatang }
@@ -29,7 +31,7 @@ export interface ScheduledDemoState { version: 1; events: ScheduledEvent[] }
 export interface ScheduledCloseEligibility { canClose: boolean; reasons: string[] }
 export type ScheduledAction =
   | { type: "set-schedule"; payDay: PayDay }
-  | { type: "generate-cycle"; cycleId: string; payoutMonth: string }
+  | { type: "generate-cycle"; cycleId: string; payoutMonth: string; payDay?: PayDay }
   | { type: "cutoff" | "submit" | "approve" | "complete-zero" | "retry"; cycleId: string }
   | { type: "return" | "bank-failed"; cycleId: string; reason: string }
   | { type: "confirm-transfer"; cycleId: string; reference: string; confirmedAt: string; evidenceName: string }

@@ -46,7 +46,7 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
     case "generate-cycle": {
       operator();requireCondition(action.cycleId.trim() && !event.cycles.some(c=>c.id===action.cycleId),"Cycle ID must be unique.");
       requireCondition(event.cycles.every(completedCycle),"Resolve the previous cycle before opening another.");
-      const window=scheduledWindow(action.payoutMonth,event.policy.payDay);
+      const window=scheduledWindow(action.payoutMonth,action.payDay??event.policy.payDay);
       requireCondition(event.cycles.every(c=>validTimestamp(c.window.cutoffAt)<validTimestamp(window.cutoffAt)),"Cycle dates must advance chronologically.");
       event.cycles.push({id:action.cycleId,window,status:"open"});break;
     }

@@ -29,7 +29,8 @@ describe("AdminEventReview page", () => {
     // Organizer side panel.
     expect(screen.getByText("Trail Events Co.")).toBeTruthy();
     // Fee estimate must not collapse to ฿0 for a pending event (regression).
-    expect(screen.getByText("Platform fees (estimate)")).toBeTruthy();
+    expect(screen.getByText("Service fees (estimate)")).toBeTruthy();
+    expect(screen.getByText("Paid by the runner")).toBeTruthy();
     expect(screen.queryAllByText("฿0").length).toBe(0);
   });
 
