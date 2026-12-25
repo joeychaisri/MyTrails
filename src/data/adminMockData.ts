@@ -1,4 +1,5 @@
 import { Category, Event, EventStatus, PaymentInfo, UserProfile, makeCategory, withDerivedCapacity } from "./mockData";
+import { DEFAULT_FEE_POLICY, type PlatformFeePolicy } from "@/lib/platformFee";
 
 // Organizer accounts are provisioned by the platform admin (invite model).
 export interface AdminOrganizer {
@@ -33,6 +34,11 @@ export interface CommissionBracket {
 //  2. Event commission — the bracket scale below, by registration count
 // Both are configurable here by the admin and overridable per event at review.
 export interface PlatformSettings {
+  // Per-runner fee + payout schedule (hybrid model, 25 Dec 2026 meeting). This is the
+  // model the organizer and admin screens use. Numbers are drafts, editable in Settings.
+  fee: PlatformFeePolicy;
+  // Legacy model (flat service fee + commission brackets, payout after the event).
+  // Kept only for the "Previous payout models" views and the live Supabase row.
   serviceFee: number; // THB, flat per event
   commissionBrackets: CommissionBracket[];
   payoutHoldDays: number; // days after event end before funds become payable
@@ -240,6 +246,7 @@ export const mockPlatformRevenue = [
 ];
 
 export const mockPlatformSettings: PlatformSettings = {
+  fee: DEFAULT_FEE_POLICY,
   serviceFee: 1500,
   commissionBrackets: [
     { id: "cb-small", minCount: 0, type: "flat", value: 1000 },

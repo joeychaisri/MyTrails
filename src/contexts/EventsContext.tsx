@@ -34,7 +34,7 @@ import { useAuth } from "@/contexts/AuthContext";
 // and so on. Still mock (in-memory + localStorage) — no backend.
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY = "mt_store_v10";
+const STORAGE_KEY = "mt_store_v11";
 
 interface StoreShape {
   events: Event[];

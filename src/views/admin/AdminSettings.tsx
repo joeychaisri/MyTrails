@@ -22,10 +22,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useEventsStore } from "@/contexts/EventsContext";
-import type { CommissionBracket } from "@/data/adminMockData";
 import { dataSource } from "@/lib/dataSource";
 import { useToast } from "@/hooks/use-toast";
 import { Save, RotateCcw, Plus, Trash2 } from "lucide-react";
+import { runnerCharge, sortedTiers, systemFeeBreakdown, systemFeeTotal, type FeePayer, type FeeTier, type PlatformFeePolicy } from "@/lib/platformFee";
 
 interface AdminSettingsProps {
   initialResetOpen?: boolean;
@@ -33,52 +33,50 @@ interface AdminSettingsProps {
 
 const AdminSettings = ({ initialResetOpen = false }: AdminSettingsProps) => {
   const { toast } = useToast();
-  const { settings, addBracket, updateBracket, deleteBracket, saveSettings, resetStore } = useEventsStore();
-  const [payoutHoldDays, setPayoutHoldDays] = useState(settings.payoutHoldDays.toString());
-  const [serviceFee, setServiceFee] = useState(settings.serviceFee.toString());
-  const [newBracketMin, setNewBracketMin] = useState("");
-  const [newBracketType, setNewBracketType] = useState<CommissionBracket["type"]>("flat");
-  const [newBracketValue, setNewBracketValue] = useState("");
+  const { settings, saveSettings, resetStore } = useEventsStore();
+  const fee = settings.fee;
+  const tiers = sortedTiers(fee.tiers);
+  const [processingRate, setProcessingRate] = useState(fee.processingRatePct.toString());
+  const [payoutDayA, setPayoutDayA] = useState(String(Math.min(...fee.payoutDays)));
+  const [payoutDayB, setPayoutDayB] = useState(String(Math.max(...fee.payoutDays)));
+  const [newTierFrom, setNewTierFrom] = useState("");
+  const [newTierPerHead, setNewTierPerHead] = useState("");
   const [resetOpen, setResetOpen] = useState(initialResetOpen);
 
-  const sortedBrackets = [...settings.commissionBrackets].sort((a, b) => a.minCount - b.minCount);
+  const saveFee = (patch: Partial<PlatformFeePolicy>) => saveSettings({ ...settings, fee: { ...fee, ...patch } });
+  const updateTier = (id: string, patch: Partial<FeeTier>) =>
+    saveFee({ tiers: fee.tiers.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+  const breakdown = (count: number) => systemFeeBreakdown(count, fee.tiers);
+  const examples = [300, 301, 600, 1000, 2500];
 
-  const bracketRange = (index: number) => {
-    const from = sortedBrackets[index].minCount;
-    const next = sortedBrackets[index + 1];
-    if (!next) return `${from.toLocaleString()}+`;
-    return `${from.toLocaleString()}–${(next.minCount - 1).toLocaleString()}`;
+  const handleAddTier = () => {
+    const from = parseInt(newTierFrom, 10);
+    const perHead = parseFloat(newTierPerHead);
+    if (isNaN(from) || from < 1 || isNaN(perHead) || perHead < 0) return;
+    saveFee({ tiers: [...fee.tiers, { id: `tier-${Date.now()}`, fromRunner: from, perHead }] });
+    setNewTierFrom("");
+    setNewTierPerHead("");
+    toast({ title: "Tier added", description: `From runner ${from.toLocaleString()}: ฿${perHead} per runner.` });
   };
 
-  const handleSaveHold = () => {
-    const hold = parseInt(payoutHoldDays, 10);
-    if (isNaN(hold) || hold < 0) return;
-    saveSettings({ ...settings, payoutHoldDays: hold });
-    toast({ title: "Settings Saved", description: `Payout hold set to ${hold} days.` });
+  const handleDeleteTier = (id: string) => {
+    if (fee.tiers.length <= 1) return; // the scale must stay priceable
+    saveFee({ tiers: fee.tiers.filter((t) => t.id !== id) });
+    toast({ title: "Tier deleted", description: "Per-runner fee tier removed." });
   };
 
-  const handleSaveServiceFee = () => {
-    const fee = parseFloat(serviceFee);
-    if (isNaN(fee) || fee < 0) return;
-    saveSettings({ ...settings, serviceFee: fee });
-    toast({ title: "Settings Saved", description: `Service fee set to ฿${fee.toLocaleString()}.` });
+  const handleSaveProcessing = () => {
+    const rate = parseFloat(processingRate);
+    if (isNaN(rate) || rate < 0) return;
+    saveFee({ processingRatePct: rate });
+    toast({ title: "Settings Saved", description: `Payment processing fee set to ${rate}%.` });
   };
 
-  const handleAddBracket = () => {
-    const min = parseInt(newBracketMin, 10);
-    const value = parseFloat(newBracketValue);
-    if (isNaN(min) || min < 0 || isNaN(value) || value < 0) return;
-    addBracket({ minCount: min, type: newBracketType, value });
-    setNewBracketMin("");
-    setNewBracketType("flat");
-    setNewBracketValue("");
-    toast({ title: "Bracket added", description: `New bracket from ${min.toLocaleString()} registrations created.` });
-  };
-
-  const handleDeleteBracket = (id: string) => {
-    if (settings.commissionBrackets.length <= 1) return;
-    deleteBracket(id);
-    toast({ title: "Bracket deleted", description: "Commission bracket removed." });
+  const handleSaveSchedule = () => {
+    const a = parseInt(payoutDayA, 10), b = parseInt(payoutDayB, 10);
+    if ([a, b].some((d) => isNaN(d) || d < 1 || d > 28) || a === b) return;
+    saveFee({ payoutDays: [Math.min(a, b), Math.max(a, b)] });
+    toast({ title: "Settings Saved", description: `Organizers are paid on the ${Math.min(a, b)}th and ${Math.max(a, b)}th.` });
   };
 
   const handleResetStore = () => {
@@ -93,30 +91,19 @@ const AdminSettings = ({ initialResetOpen = false }: AdminSettingsProps) => {
 
   return (
     <div className="max-w-3xl space-y-6">
-      {/* Service fee */}
-      <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-4">
-        <div>
-          <h3 className="text-lg font-semibold text-card-foreground">Service Fee</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            A flat fee every event pays regardless of size, deducted from the organizer's payout. An admin can override it per event during review.
-          </p>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="serviceFee">Service Fee (THB)</Label>
-          <Input id="serviceFee" type="number" value={serviceFee} onChange={(e) => setServiceFee(e.target.value)} min={0} className="max-w-[160px]" />
-        </div>
-        <Button onClick={handleSaveServiceFee}>
-          <Save className="mr-2 h-4 w-4" />
-          Save
-        </Button>
+      <div className="rounded-xl border border-dashed border-warning/60 bg-warning/10 p-4 text-sm">
+        <p className="font-medium">Draft pricing — not final</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          These numbers come from the 25 Dec 2026 meeting and are still open. Change them here and every organizer, admin and payout screen follows.
+        </p>
       </div>
 
-      {/* Commission bracket scale */}
+      {/* Per-runner system fee */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-4">
         <div>
-          <h3 className="text-lg font-semibold text-card-foreground">Event Commission Scale</h3>
+          <h3 className="text-lg font-semibold text-card-foreground">System Fee per Runner</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Priced by the bracket the event's final registration count falls into — the whole event is charged at that one bracket's rate, not in progressive steps.
+            Charged per paid runner. Each runner pays the rate of the tier their position falls in — a later tier never changes what earlier runners paid.
           </p>
         </div>
 
@@ -124,55 +111,44 @@ const AdminSettings = ({ initialResetOpen = false }: AdminSettingsProps) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>From (registrations)</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Amount / Rate</TableHead>
+                <TableHead>From runner no.</TableHead>
+                <TableHead>Fee per runner (THB)</TableHead>
                 <TableHead>Applies to</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sortedBrackets.map((bracket, index) => (
-                <TableRow key={bracket.id}>
+              {tiers.map((tier, index) => (
+                <TableRow key={tier.id}>
                   <TableCell>
                     <Input
                       type="number"
-                      min={0}
-                      value={bracket.minCount}
-                      onChange={(e) => updateBracket(bracket.id, { minCount: parseInt(e.target.value, 10) || 0 })}
+                      min={1}
+                      value={tier.fromRunner}
+                      aria-label={`Tier ${index + 1} starts at runner`}
+                      onChange={(e) => updateTier(tier.id, { fromRunner: Math.max(1, parseInt(e.target.value, 10) || 1) })}
                       className="h-8 max-w-[100px]"
                     />
-                  </TableCell>
-                  <TableCell>
-                    <Select
-                      value={bracket.type}
-                      onValueChange={(v) => updateBracket(bracket.id, { type: v as CommissionBracket["type"] })}
-                    >
-                      <SelectTrigger className="h-8 w-32 bg-background"><SelectValue /></SelectTrigger>
-                      <SelectContent className="bg-popover">
-                        <SelectItem value="flat">Flat (฿)</SelectItem>
-                        <SelectItem value="percent">Percent (%)</SelectItem>
-                      </SelectContent>
-                    </Select>
                   </TableCell>
                   <TableCell>
                     <Input
                       type="number"
                       min={0}
-                      step={0.5}
-                      value={bracket.value}
-                      onChange={(e) => updateBracket(bracket.id, { value: parseFloat(e.target.value) || 0 })}
+                      step={1}
+                      value={tier.perHead}
+                      aria-label={`Tier ${index + 1} fee per runner`}
+                      onChange={(e) => updateTier(tier.id, { perHead: Math.max(0, parseFloat(e.target.value) || 0) })}
                       className="h-8 max-w-[100px]"
                     />
                   </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{bracketRange(index)} runners</TableCell>
+                  <TableCell className="text-muted-foreground text-sm">Runners {breakdown(0)[index]?.range}</TableCell>
                   <TableCell className="text-right">
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={settings.commissionBrackets.length <= 1}
-                      title={settings.commissionBrackets.length <= 1 ? "The scale needs at least one bracket" : "Delete bracket"}
-                      onClick={() => handleDeleteBracket(bracket.id)}
+                      disabled={fee.tiers.length <= 1}
+                      title={fee.tiers.length <= 1 ? "At least one tier is required" : "Delete tier"}
+                      onClick={() => handleDeleteTier(tier.id)}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
@@ -183,44 +159,96 @@ const AdminSettings = ({ initialResetOpen = false }: AdminSettingsProps) => {
           </Table>
         </div>
 
-        {/* Add bracket */}
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
-            <Label className="text-xs">From (registrations)</Label>
-            <Input type="number" min={0} value={newBracketMin} onChange={(e) => setNewBracketMin(e.target.value)} placeholder="0" className="max-w-[140px]" />
+            <Label className="text-xs" htmlFor="newTierFrom">From runner no.</Label>
+            <Input id="newTierFrom" type="number" min={1} value={newTierFrom} onChange={(e) => setNewTierFrom(e.target.value)} placeholder="1001" className="max-w-[140px]" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Type</Label>
-            <Select value={newBracketType} onValueChange={(v) => setNewBracketType(v as CommissionBracket["type"])}>
-              <SelectTrigger className="h-9 w-32 bg-background"><SelectValue /></SelectTrigger>
-              <SelectContent className="bg-popover">
-                <SelectItem value="flat">Flat (฿)</SelectItem>
-                <SelectItem value="percent">Percent (%)</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label className="text-xs" htmlFor="newTierPerHead">Fee per runner (THB)</Label>
+            <Input id="newTierPerHead" type="number" min={0} value={newTierPerHead} onChange={(e) => setNewTierPerHead(e.target.value)} placeholder="15" className="max-w-[140px]" />
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Amount / Rate</Label>
-            <Input type="number" min={0} step={0.5} value={newBracketValue} onChange={(e) => setNewBracketValue(e.target.value)} placeholder="0" className="max-w-[100px]" />
-          </div>
-          <Button variant="outline" onClick={handleAddBracket} disabled={newBracketMin === "" || newBracketValue === ""}>
+          <Button variant="outline" onClick={handleAddTier} disabled={newTierFrom === "" || newTierPerHead === ""}>
             <Plus className="mr-2 h-4 w-4" />
-            Add Bracket
+            Add Tier
           </Button>
+        </div>
+
+        <div className="rounded-lg bg-muted/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">System fee per event at this scale</p>
+          <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-5">
+            {examples.map((n) => (
+              <div key={n}>
+                <p className="text-xs text-muted-foreground">{n.toLocaleString()} runners</p>
+                <p className="font-semibold tabular-nums">฿{systemFeeTotal(n, fee.tiers).toLocaleString()}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Payout hold */}
+      {/* Processing fee + who pays */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-4">
-        <h3 className="text-lg font-semibold text-card-foreground">Payout</h3>
-        <div className="space-y-2">
-          <Label htmlFor="hold">Payout Hold (days after event)</Label>
-          <Input id="hold" type="number" value={payoutHoldDays} onChange={(e) => setPayoutHoldDays(e.target.value)} min={0} className="max-w-[160px]" />
-          <p className="text-xs text-muted-foreground">
-            Funds are held in escrow this many days after the event ends before becoming payable.
+        <div>
+          <h3 className="text-lg font-semibold text-card-foreground">Payment Processing Fee</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            A percentage of the ticket price, for card and PromptPay QR. Whether it is charged together with the per-runner fee is still to be confirmed.
           </p>
         </div>
-        <Button onClick={handleSaveHold}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="processingRate">Processing fee (%)</Label>
+            <Input id="processingRate" type="number" min={0} step={0.5} value={processingRate} onChange={(e) => setProcessingRate(e.target.value)} className="max-w-[160px]" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="feePayer">Who pays the fees</Label>
+            <Select value={fee.payer} onValueChange={(v) => saveFee({ payer: v as FeePayer })}>
+              <SelectTrigger id="feePayer" className="max-w-[260px] bg-background"><SelectValue /></SelectTrigger>
+              <SelectContent className="bg-popover">
+                <SelectItem value="runner">Runner — added at checkout</SelectItem>
+                <SelectItem value="organizer">Organizer — deducted from payout</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {fee.payer === "runner"
+            ? `A ฿600 ticket costs the first runner ฿${runnerCharge(600, 1, fee).total.toLocaleString()} at checkout; the organizer is paid ฿600.`
+            : `A ฿600 ticket costs the runner ฿600; the organizer is paid ฿${(600 - runnerCharge(600, 1, { ...fee, payer: "runner" }).nonRefundable).toLocaleString()} for the first runner.`}
+        </p>
+        <Button onClick={handleSaveProcessing}>
+          <Save className="mr-2 h-4 w-4" />
+          Save
+        </Button>
+      </div>
+
+      {/* Payout schedule */}
+      <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-4">
+        <div>
+          <h3 className="text-lg font-semibold text-card-foreground">Payout Schedule</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Every organizer is paid twice a month, while registration is still open — no waiting until after the event.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="payoutDayA">First payout day</Label>
+            <Input id="payoutDayA" type="number" min={1} max={28} value={payoutDayA} onChange={(e) => setPayoutDayA(e.target.value)} className="max-w-[120px]" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="payoutDayB">Second payout day</Label>
+            <Input id="payoutDayB" type="number" min={1} max={28} value={payoutDayB} onChange={(e) => setPayoutDayB(e.target.value)} className="max-w-[120px]" />
+          </div>
+        </div>
+        <div className="rounded-lg bg-muted/50 p-4 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cut-off (assumed — not agreed yet)</p>
+          <ul className="mt-2 space-y-1 text-muted-foreground">
+            <li>Payments on days 1–15 → paid on the {Math.max(...fee.payoutDays)}th of the same month</li>
+            <li>Payments from the 16th to month-end → paid on the {Math.min(...fee.payoutDays)}th of the next month</li>
+            <li>The date does not move for weekends or holidays</li>
+          </ul>
+        </div>
+        <Button onClick={handleSaveSchedule}>
           <Save className="mr-2 h-4 w-4" />
           Save
         </Button>

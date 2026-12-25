@@ -393,6 +393,8 @@ export async function fetchAll(client: SupabaseClient, scope: FetchAllScope): Pr
   } | null;
   const brackets = settingsRow?.commission_brackets;
   const settings: PlatformSettings = {
+    // Per-runner fee policy is prototype-only: not stored in platform_settings yet.
+    fee: mockPlatformSettings.fee,
     serviceFee: settingsRow?.service_fee != null ? num(settingsRow.service_fee) : mockPlatformSettings.serviceFee,
     commissionBrackets: brackets?.length ? brackets : mockPlatformSettings.commissionBrackets,
     payoutHoldDays: settingsRow?.payout_hold_days ?? mockPlatformSettings.payoutHoldDays,

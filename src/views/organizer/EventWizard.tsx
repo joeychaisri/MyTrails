@@ -47,7 +47,8 @@ import Logo from "@/components/Logo";
 import PaymentModal from "@/components/PaymentModal";
 import { Event, Category, Ticket, PaymentInfo } from "@/data/mockData";
 import { useEvent } from "@/hooks/data/useEvents";
-import { useEventsStore, eventCommissionAmount, resolveBracket } from "@/contexts/EventsContext";
+import { useEventsStore } from "@/contexts/EventsContext";
+import { estimateEventFees, payoutDaysLabel } from "@/lib/platformFee";
 import { useOrganizerProfile } from "@/hooks/data/useOrganizerProfile";
 import { useToast } from "@/hooks/use-toast";
 
@@ -261,11 +262,12 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
 
   // Assemble the event payload from the wizard's form state.
   // Commission estimate shown to the organizer on the Review step (2 parts).
-  const estCapacity = categories.reduce((sum, c) => sum + c.tickets.reduce((s, t) => s + t.quantity, 0), 0);
-  const estGross = categories.reduce((sum, c) => sum + c.tickets.reduce((s, t) => s + t.price * t.quantity, 0), 0);
-  const serviceFee = store.settings.serviceFee;
-  const estEventCommission = eventCommissionAmount(estCapacity, estGross, store.settings.commissionBrackets);
-  const estBracket = resolveBracket(estCapacity, store.settings.commissionBrackets);
+  const feePolicy = store.settings.fee;
+  const feeEstimate = estimateEventFees(
+    categories.flatMap((c) => c.tickets.map((t) => ({ price: t.price, quantity: t.quantity }))),
+    feePolicy
+  );
+  const runnerPays = feePolicy.payer === "runner";
   const fmtBaht = (n: number) => new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", minimumFractionDigits: 0 }).format(n);
 
   const buildDraft = (): Omit<Event, "id" | "status"> => ({
@@ -892,34 +894,46 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
               </div>
             </div>
 
-            {/* Commission notification — service fee + event commission */}
+            {/* Platform fees — per runner, paid by the runner (hybrid model) */}
             <div className="rounded-xl border border-border bg-card p-6">
-              <h4 className="text-lg font-semibold">Platform fees</h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-lg font-semibold">Service fees</h4>
+                <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  {runnerPays ? "Paid by the runner" : "Deducted from your payout"}
+                </span>
+              </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                The platform charges two things for this event, deducted from your payout after the event:
+                {runnerPays
+                  ? "Runners pay these on top of your ticket price at checkout. You receive the ticket price in full."
+                  : "These are deducted from your ticket revenue before each payout."}
               </p>
               <div className="mt-4 space-y-3 text-sm">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Service fee</span>
-                    <span className="font-medium">{fmtBaht(serviceFee)}</span>
+                {feeEstimate.lines.map((line) => (
+                  <div key={line.tier.id} className="flex items-center justify-between">
+                    <span className="text-muted-foreground">System fee · runners {line.range}</span>
+                    <span className="font-medium">{fmtBaht(line.tier.perHead)} / runner</span>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">A one-time flat fee charged per event.</p>
-                </div>
+                ))}
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    Event commission (based on {estCapacity.toLocaleString()} registrations
-                    {estBracket?.type === "percent" ? ` · ${estBracket.value}% of net sales` : ""})
+                  <span className="text-muted-foreground">Payment processing · card and PromptPay</span>
+                  <span className="font-medium">{feePolicy.processingRatePct}% of ticket price</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-3">
+                  <span className="font-medium">
+                    You receive if all {feeEstimate.runners.toLocaleString()} spots sell
                   </span>
-                  <span className="font-medium">{fmtBaht(estEventCommission)}</span>
+                  <span className="text-lg font-semibold">{fmtBaht(feeEstimate.organizerReceives)}</span>
                 </div>
-                <div className="flex items-center justify-between border-t border-border pt-2">
-                  <span className="font-medium">Estimated total</span>
-                  <span className="font-semibold">{fmtBaht(serviceFee + estEventCommission)}</span>
-                </div>
+                {!runnerPays && (
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>Fees deducted (estimate)</span>
+                    <span>−{fmtBaht(feeEstimate.platformFees)}</span>
+                  </div>
+                )}
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
-                The event commission is an estimate based on your planned capacity and prices — the final amount is calculated on actual registrations at payout. The service fee is fixed and won't change.
+                Paid to your account on the {payoutDaysLabel(feePolicy)} of every month while registration is open.
+                The estimate uses your planned capacity and prices; actual payouts follow real registrations.
               </p>
             </div>
 

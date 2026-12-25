@@ -29,7 +29,8 @@ import {
 } from "lucide-react";
 import AdminStatusBadge from "@/components/AdminStatusBadge";
 import { Category } from "@/data/mockData";
-import { useEventsStore, eventCommissionAmount, eventServiceFee, resolveBracket } from "@/contexts/EventsContext";
+import { useEventsStore } from "@/contexts/EventsContext";
+import { estimateEventFees, payoutDaysLabel, policyForEvent, sortedTiers } from "@/lib/platformFee";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -121,8 +122,8 @@ const AdminEventReview = ({ initialRejectOpen = false }: AdminEventReviewProps) 
   const { getEvent, organizers, settings, approveEvent, rejectEvent, updateEvent, hydrated } = useEventsStore();
   const [rejectOpen, setRejectOpen] = useState(initialRejectOpen);
   const [rejectReason, setRejectReason] = useState("");
-  const [commissionOverrideInput, setCommissionOverrideInput] = useState("");
-  const [serviceFeeOverrideInput, setServiceFeeOverrideInput] = useState("");
+  const [firstTierInput, setFirstTierInput] = useState("");
+  const [restTierInput, setRestTierInput] = useState("");
 
   const event = getEvent(id);
   const backToQueue = () => navigate("/organizer/admin?page=approvals");
@@ -153,18 +154,13 @@ const AdminEventReview = ({ initialRejectOpen = false }: AdminEventReviewProps) 
       ? `${fmtDate(event.date)} – ${fmtDate(event.endDate)}`
       : fmtDate(event.date);
 
-  // Commission preview based on the planned capacity (estimate shown to admin).
-  // Pending events have revenue 0, so fall back to the ticket-priced gross.
-  const ticketGross = event.categories.reduce((s, c) => s + c.tickets.reduce((a, t) => a + t.price * t.quantity, 0), 0);
-  const grossEstimate = event.grossSales ?? (event.revenue || ticketGross);
-  const eventCommission = eventCommissionAmount(event.capacity, grossEstimate, settings.commissionBrackets, event.eventCommissionOverride);
-  const serviceFee = eventServiceFee(event, settings);
-  const resolvedBracket = resolveBracket(event.capacity, settings.commissionBrackets);
-  const bracketLabel = resolvedBracket
-    ? resolvedBracket.type === "flat"
-      ? formatCurrency(resolvedBracket.value)
-      : `${resolvedBracket.value}%`
-    : "—";
+  // Per-runner fee preview on planned capacity. The admin can give this event its own tiers.
+  const feePolicy = policyForEvent(settings.fee, event.feeTiersOverride);
+  const feeEstimate = estimateEventFees(
+    event.categories.flatMap((c) => c.tickets.map((t) => ({ price: t.price, quantity: t.quantity }))),
+    feePolicy
+  );
+  const hasFeeOverride = Boolean(event.feeTiersOverride?.length);
 
   const handleApprove = () => {
     approveEvent(event.id);
@@ -175,28 +171,24 @@ const AdminEventReview = ({ initialRejectOpen = false }: AdminEventReviewProps) 
     backToQueue();
   };
 
-  const saveCommissionOverride = () => {
-    const val = parseFloat(commissionOverrideInput);
-    updateEvent(event.id, { eventCommissionOverride: isNaN(val) ? undefined : Math.max(0, val) });
-    toast({ title: "Commission updated", description: "Event commission override saved." });
-    setCommissionOverrideInput("");
+  const saveFeeOverride = () => {
+    const first = parseFloat(firstTierInput), rest = parseFloat(restTierInput);
+    const base = sortedTiers(settings.fee.tiers);
+    if (isNaN(first) && isNaN(rest)) return;
+    updateEvent(event.id, {
+      feeTiersOverride: base.map((t, i) => ({
+        ...t,
+        perHead: Math.max(0, i === 0 ? (isNaN(first) ? t.perHead : first) : (isNaN(rest) ? t.perHead : rest)),
+      })),
+    });
+    toast({ title: "Fee updated", description: "This event now uses its own per-runner fee." });
+    setFirstTierInput("");
+    setRestTierInput("");
   };
 
-  const clearCommissionOverride = () => {
-    updateEvent(event.id, { eventCommissionOverride: undefined });
-    toast({ title: "Override cleared", description: "Reverted to the standard commission scale." });
-  };
-
-  const saveServiceFeeOverride = () => {
-    const val = parseFloat(serviceFeeOverrideInput);
-    updateEvent(event.id, { serviceFeeOverride: isNaN(val) ? undefined : Math.max(0, val) });
-    toast({ title: "Service fee updated", description: "Service fee override saved." });
-    setServiceFeeOverrideInput("");
-  };
-
-  const clearServiceFeeOverride = () => {
-    updateEvent(event.id, { serviceFeeOverride: undefined });
-    toast({ title: "Override cleared", description: "Reverted to the standard service fee." });
+  const clearFeeOverride = () => {
+    updateEvent(event.id, { feeTiersOverride: undefined });
+    toast({ title: "Override cleared", description: "Reverted to the platform per-runner fee." });
   };
 
   const handleReject = () => {
@@ -387,67 +379,66 @@ const AdminEventReview = ({ initialRejectOpen = false }: AdminEventReviewProps) 
               )}
             </div>
 
-            {/* Commission — two parts, each independently overridable */}
+            {/* Service fees — per runner, paid by the runner; overridable per event */}
             <div className="rounded-xl border border-border bg-card p-5 shadow-card text-sm">
-              <h3 className="mb-3 font-semibold">Platform fees (estimate)</h3>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Service fees (estimate)</h3>
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                  {feePolicy.payer === "runner" ? "Paid by the runner" : "Deducted from payout"}
+                </span>
+              </div>
               <div className="space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    Service fee{event.serviceFeeOverride !== undefined ? " (override)" : ""}
-                  </span>
-                  <span className="font-medium">{formatCurrency(serviceFee)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    Event commission{" "}
-                    {event.eventCommissionOverride !== undefined
-                      ? "(override)"
-                      : `(${event.capacity} regs · ${bracketLabel})`}
-                  </span>
-                  <span className="font-medium">{formatCurrency(eventCommission)}</span>
+                {feeEstimate.lines.map((line) => (
+                  <div key={line.tier.id} className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">
+                      Runners {line.range} · {formatCurrency(line.tier.perHead)} each{hasFeeOverride ? " (override)" : ""}
+                    </span>
+                    <span className="font-medium tabular-nums">{formatCurrency(line.subtotal)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">Payment processing · {feePolicy.processingRatePct}%</span>
+                  <span className="font-medium tabular-nums">{formatCurrency(feeEstimate.processingFee)}</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-2">
-                  <span className="font-medium">Total</span>
-                  <span className="font-semibold">{formatCurrency(serviceFee + eventCommission)}</span>
+                  <span className="font-medium">MyTrails collects</span>
+                  <span className="font-semibold tabular-nums">{formatCurrency(feeEstimate.platformFees)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Organizer receives</span>
+                  <span className="font-medium tabular-nums">{formatCurrency(feeEstimate.organizerReceives)}</span>
                 </div>
               </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Based on {feeEstimate.runners.toLocaleString()} planned spots. Paid out on the {payoutDaysLabel(feePolicy)}.
+              </p>
 
               <div className="mt-4 border-t border-border pt-3">
-                <p className="mb-1.5 text-xs text-muted-foreground">Override service fee (THB)</p>
+                <p className="mb-1.5 text-xs text-muted-foreground">Per-runner fee for this event only (THB)</p>
                 <div className="flex gap-2">
                   <input
                     type="number"
                     min={0}
-                    value={serviceFeeOverrideInput}
-                    onChange={(e) => setServiceFeeOverrideInput(e.target.value)}
-                    placeholder={`${serviceFee}`}
+                    aria-label="Fee per runner, first tier"
+                    value={firstTierInput}
+                    onChange={(e) => setFirstTierInput(e.target.value)}
+                    placeholder={`First tier · ${sortedTiers(feePolicy.tiers)[0]?.perHead ?? 0}`}
                     className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm"
                   />
-                  <Button size="sm" variant="outline" onClick={saveServiceFeeOverride} disabled={serviceFeeOverrideInput === ""}>Set</Button>
-                </div>
-                {event.serviceFeeOverride !== undefined && (
-                  <button className="mt-2 text-xs text-primary hover:underline" onClick={clearServiceFeeOverride}>
-                    Clear override (use standard service fee)
-                  </button>
-                )}
-              </div>
-
-              <div className="mt-4 border-t border-border pt-3">
-                <p className="mb-1.5 text-xs text-muted-foreground">Override event commission (THB)</p>
-                <div className="flex gap-2">
                   <input
                     type="number"
                     min={0}
-                    value={commissionOverrideInput}
-                    onChange={(e) => setCommissionOverrideInput(e.target.value)}
-                    placeholder={`${eventCommission}`}
+                    aria-label="Fee per runner, later tiers"
+                    value={restTierInput}
+                    onChange={(e) => setRestTierInput(e.target.value)}
+                    placeholder={`Later · ${sortedTiers(feePolicy.tiers)[1]?.perHead ?? 0}`}
                     className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm"
                   />
-                  <Button size="sm" variant="outline" onClick={saveCommissionOverride} disabled={commissionOverrideInput === ""}>Set</Button>
+                  <Button size="sm" variant="outline" onClick={saveFeeOverride} disabled={firstTierInput === "" && restTierInput === ""}>Set</Button>
                 </div>
-                {event.eventCommissionOverride !== undefined && (
-                  <button className="mt-2 text-xs text-primary hover:underline" onClick={clearCommissionOverride}>
-                    Clear override (use standard scale)
+                {hasFeeOverride && (
+                  <button className="mt-2 text-xs text-primary hover:underline" onClick={clearFeeOverride}>
+                    Clear override (use platform fee)
                   </button>
                 )}
               </div>

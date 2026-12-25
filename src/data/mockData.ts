@@ -40,6 +40,8 @@ export interface Event {
   // unset means the event follows the platform-wide setting.
   eventCommissionOverride?: number;
   serviceFeeOverride?: number;
+  // Per-runner fee tiers for this event only (admin sets it at review). Unset = platform tiers.
+  feeTiersOverride?: { id: string; fromRunner: number; perHead: number }[];
   sold: number;
   capacity: number;
   revenue: number;
@@ -145,6 +147,45 @@ export interface Order {
   // Set only on rows derived from store registrations (useOrders) — marks the
   // row as live data so the hub can re-sync it when the store changes.
   registrationId?: string;
+  // Money cases the organizer opened on this order (prototype state, kept with the order).
+  refund?: RefundCase;
+  distanceChange?: DistanceChangeCase;
+}
+
+// Organizer-approved refund: approve → choose the amount → send the runner a personal
+// link → runner confirms → finance pays back. How the runner is paid back (card reversal
+// or bank account) is still unknown — left blank until the ThaiRun test.
+export type RefundCaseStatus = 'link_sent' | 'runner_confirmed' | 'refunded' | 'cancelled';
+export interface RefundCase {
+  status: RefundCaseStatus;
+  /** % of the ticket price the organizer approved. */
+  percent: number;
+  /** THB going back to the runner (ticket price × percent). Fees the runner paid are not returned. */
+  amount: number;
+  reason: string;
+  approvedAt: string;
+  link: string;
+  /** True when this order's money had already been transferred to the organizer. */
+  afterPayout: boolean;
+  /** Payout round (YYYY-MM-DD) the refund is deducted from. */
+  deductFromRound?: string;
+}
+
+// Distance change is a money action, separate from editing runner details: the organizer
+// picks the new distance, the runner pays the difference through a personal link, and the
+// distance switches only once that payment arrives.
+export type DistanceChangeStatus = 'awaiting_payment' | 'paid' | 'expired' | 'cancelled' | 'completed';
+export interface DistanceChangeCase {
+  status: DistanceChangeStatus;
+  from: string;
+  to: string;
+  fromPrice: number;
+  toPrice: number;
+  /** toPrice − fromPrice. Positive = runner pays more. */
+  difference: number;
+  createdAt: string;
+  link?: string;
+  expiresAt?: string;
 }
 
 // Lifecycle of a runner registration (order + participant in one record).
