@@ -1,5 +1,5 @@
 const { chromium } = require('/home/joey/affiliate/scripts/node_modules/playwright-core');
-const BASE = 'http://127.0.0.1:4702';
+const BASE = process.env.MT_BASE || 'http://127.0.0.1:4702';
 const IMG = '/tmp/claude-1001/-home-joey/ec260f53-dfd2-543d-bf9c-402098527aa1/scratchpad/site/img/';
 const results = [];
 let browser;
