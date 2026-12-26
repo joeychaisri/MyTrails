@@ -1,4 +1,4 @@
-import { eventCalculation, validTimestamp } from "./calculation";
+import { eventCalculation, payoutPreview, validTimestamp } from "./calculation";
 import { scheduledWindow } from "./schedule";
 import type { ScheduledAction, ScheduledActor, ScheduledCloseEligibility, ScheduledCycle, ScheduledEvent, ScheduledSnapshot } from "./types";
 
@@ -58,19 +58,7 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
     case "submit": {
       operator();const c=find();requireCondition(["review","returned"].includes(c.status),"Cycle is not ready for preparation.");
       requireCondition(event.bankVerified && !event.pendingFinancialItems,"Verify the bank and resolve pending financial exceptions.");
-      const calculation=eventCalculation(event,c.window.cutoffAt);
-      // Keep the sales cutoff, but disclose a refund adjustment when later refunds
-      // reduce the cash actually available for this untransferred payout.
-      const live=eventCalculation(event);
-      const adjustment=Math.max(0,calculation.cashBalanceSatang-live.cashBalanceSatang);
-      if(adjustment) {
-        calculation.postCutoffRefundAdjustmentSatang=adjustment;
-        calculation.cashBalanceSatang-=adjustment;
-        calculation.feeToDeductSatang=Math.min(Math.max(calculation.cashBalanceSatang,0),calculation.feeDueSatang-calculation.feeCollectedSatang);
-        calculation.feeOutstandingSatang=calculation.feeDueSatang-calculation.feeCollectedSatang-calculation.feeToDeductSatang;
-        calculation.payoutSatang=Math.max(calculation.cashBalanceSatang-calculation.feeToDeductSatang,0);
-        calculation.recoveryDueSatang=Math.max(-calculation.cashBalanceSatang,0);
-      }
+      const calculation=payoutPreview(event,c.window.cutoffAt);
       requireCondition(!calculation.recoveryDueSatang,"Recover the negative balance before preparing a payout.");
       if(c.snapshot) c.previousSnapshots=[...(c.previousSnapshots??[]),c.snapshot];
       const snapshot:ScheduledSnapshot={calculation,sourceTransactionIds:event.transactions.filter(t=>validTimestamp(t.settledAt)<=validTimestamp(c.window.cutoffAt)).map(t=>t.id),bankVersion:event.bankVersion,bankAccount:event.bankAccount,preparedBy:context.actorId,preparedAt:context.now};
@@ -105,6 +93,8 @@ export function reduceScheduledEvent(original: ScheduledEvent, action: Scheduled
       operator();event.transactions.push(action.transaction);const live=eventCalculation(event);
       for(const c of event.cycles) {
         if (["approval","ready","failed"].includes(c.status) && c.snapshot && (validTimestamp(action.transaction.settledAt)<=validTimestamp(c.window.cutoffAt) || live.cashBalanceSatang<c.snapshot.calculation.payoutSatang+c.snapshot.calculation.feeToDeductSatang)) invalidate(c,"Settled financial data changed; prepare a fresh calculation.");
+        // A refund after the cutoff can leave a round under review with nothing to pay and money owed back.
+        if(["review","returned"].includes(c.status) && payoutPreview(event,c.window.cutoffAt).recoveryDueSatang>0) c.status="recovery";
         if(c.status==="recovery" && live.recoveryDueSatang===0) {
           c.snapshot={calculation:{...live,feeToDeductSatang:0,feeOutstandingSatang:live.feeDueSatang-live.feeCollectedSatang,payoutSatang:0},sourceTransactionIds:event.transactions.map(t=>t.id),bankVersion:event.bankVersion,bankAccount:event.bankAccount,preparedBy:context.actorId,preparedAt:context.now};
           c.status="no-payout";c.committed={id:c.id,cutoffAt:c.window.cutoffAt,feeDeductedSatang:0,transferredSatang:0};c.returnReason="Recovery cleared through recorded organizer repayments; inspect the repayment history.";

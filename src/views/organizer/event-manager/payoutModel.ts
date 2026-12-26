@@ -2,10 +2,10 @@ import type { Order } from "@/data/mockData";
 import { buildRounds, toDateOnly, type RoundRefund, type RoundSale, type RoundsResult } from "@/lib/payoutRounds";
 import { COLLECTED_STATUSES } from "./orderConstants";
 
-// The sample orders are dated January 2025. The organizer's money screens read "today" as
-// 1 Feb 2025 so the sample shows one round already transferred, one scheduled and one still
-// collecting. Once a real registration arrives later than that, today is the real date.
-export const SAMPLE_TODAY = "2025-02-01";
+// Sample orders are dated Dec 2026 – Jan 2027. The organizer's money screens read "today" as
+// 25 Jan 2027 — the same day the admin payout sample uses — so both sides tell one story.
+// Once a real registration arrives later than that, today is the real date.
+export const SAMPLE_TODAY = "2027-01-25";
 
 export const orderDate = (o: Order): string => toDateOnly(o.timestamp);
 

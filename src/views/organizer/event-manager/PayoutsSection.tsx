@@ -6,21 +6,24 @@ import { cn } from "@/lib/utils";
 import type { Event, Order } from "@/data/mockData";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { payoutDaysLabel } from "@/lib/platformFee";
-import type { PayoutRound } from "@/lib/payoutRounds";
-import { baht, dayMonth, eventRounds, shortDate } from "./payoutModel";
+import { baht, dayMonth, shortDate } from "./payoutModel";
+import type { PayoutView, ViewRound, ViewStatus } from "./payoutView";
 
 // Organizer → Event Manager → Payouts.
 // Answers the two questions the old prototype could not: how much is coming, and on which day.
 // Money is transferred on the 10th and the 25th (agreed 25 Dec 2026). The cut-off shown here
 // is the prototype's assumption; payout account and statements are mock.
 
-const statusChip: Record<PayoutRound["status"], { label: string; className: string }> = {
+const statusChip: Record<ViewStatus, { label: string; className: string }> = {
   transferred: { label: "Transferred", className: "border-success/40 bg-success/10 text-success" },
+  processing: { label: "Being transferred", className: "border-primary/40 bg-primary/10 text-primary" },
+  failed: { label: "Transfer failed", className: "border-destructive/40 bg-destructive/10 text-destructive" },
+  owed: { label: "Repayment needed", className: "border-destructive/40 bg-destructive/10 text-destructive" },
   scheduled: { label: "Scheduled", className: "border-primary/40 bg-primary/10 text-primary" },
   collecting: { label: "Collecting", className: "border-border bg-muted text-muted-foreground" },
 };
 
-function RoundCard({ round, open, onToggle, isNext }: { round: PayoutRound; open: boolean; onToggle: () => void; isNext: boolean }) {
+function RoundCard({ round, open, onToggle, isNext }: { round: ViewRound; open: boolean; onToggle: () => void; isNext: boolean }) {
   const chip = statusChip[round.status];
   const done = round.status === "transferred";
   return (
@@ -37,12 +40,12 @@ function RoundCard({ round, open, onToggle, isNext }: { round: PayoutRound; open
             {isNext && <Badge variant="outline" className="border-primary text-primary">Next payout</Badge>}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Sales {dayMonth(round.periodStart)} – {dayMonth(round.periodEnd)} · {round.sales.length} registration{round.sales.length === 1 ? "" : "s"}
+            Sales {dayMonth(round.periodStart)} – {dayMonth(round.periodEnd)} · {round.salesCount} registration{round.salesCount === 1 ? "" : "s"}
             {round.refunds.length > 0 && ` · ${round.refunds.length} refund${round.refunds.length === 1 ? "" : "s"}`}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-xs text-muted-foreground">{done ? "Transferred" : round.status === "scheduled" ? "To be transferred" : "So far"}</p>
+          <p className="text-xs text-muted-foreground">{done ? "Transferred" : round.status === "collecting" ? "So far" : "To be transferred"}</p>
           <p className="text-xl font-bold tabular-nums">{baht(round.amount)}</p>
         </div>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
@@ -53,8 +56,8 @@ function RoundCard({ round, open, onToggle, isNext }: { round: PayoutRound; open
             <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Ticket sales in this period</dt><dd className="font-medium tabular-nums">{baht(round.salesTotal)}</dd></div>
             {round.refunds.map((r) => (
               <div key={r.id} className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Refund · order {r.saleId} · approved {dayMonth(r.date)}</dt>
-                <dd className="font-medium tabular-nums text-destructive">−{baht(r.amount)}</dd>
+                <dt className="text-muted-foreground">{r.label}</dt>
+                <dd className={cn("font-medium tabular-nums", r.amount > 0 && "text-destructive")}>{r.amount > 0 ? "−" : "+"}{baht(Math.abs(r.amount))}</dd>
               </div>
             ))}
             {round.carriedIn > 0 && (
@@ -64,19 +67,21 @@ function RoundCard({ round, open, onToggle, isNext }: { round: PayoutRound; open
             <div className="flex justify-between gap-4 border-t border-border pt-2"><dt className="font-medium">{done ? "Transferred to your account" : "Will be transferred"}</dt><dd className="font-semibold tabular-nums">{baht(round.amount)}</dd></div>
             {round.carriedOut > 0 && <p className="rounded-lg bg-warning/10 p-2 text-xs">Refunds are {baht(round.carriedOut)} more than this round's sales. The difference moves to the next round.</p>}
           </dl>
-          {done && <p className="mt-3 text-xs text-muted-foreground">Bank reference MT-{round.payoutDate.replace(/-/g, "")} · statement sent by email</p>}
+          {round.note && <p className="mt-3 rounded-lg bg-muted p-2 text-xs">{round.note}</p>}
+          {round.status === "processing" && <p className="mt-3 text-xs text-muted-foreground">MyTrails is checking and transferring this round. You will be notified when it is sent.</p>}
+          {done && round.reference && <p className="mt-3 text-xs text-muted-foreground">Bank reference {round.reference} · statement sent by email</p>}
         </div>
       )}
     </div>
   );
 }
 
-const PayoutsSection = ({ event, orders, onOpenOrders }: { event: Event; orders: Order[]; onOpenOrders: () => void }) => {
+const PayoutsSection = ({ event, orders, view, onOpenOrders }: { event: Event; orders: Order[]; view: PayoutView; onOpenOrders: () => void }) => {
   const { settings, organizers } = useEventsStore();
   const policy = settings.fee;
-  const { rounds, next, owed, totalTransferred, today } = eventRounds(orders, policy.payoutDays);
+  const { rounds, next, owed, totalTransferred, today } = view;
   const [openRound, setOpenRound] = useState<string | undefined>(next?.payoutDate);
-  const account = organizers.find((o) => o.id === event.organizerId)?.payoutAccount;
+  const account = view.account ?? organizers.find((o) => o.id === event.organizerId)?.payoutAccount;
   const pendingRefunds = orders.filter((o) => o.refund && ["link_sent", "runner_confirmed"].includes(o.refund.status));
   const upcoming = rounds.filter((r) => r.status !== "transferred");
   const past = rounds.filter((r) => r.status === "transferred").reverse();
@@ -88,7 +93,7 @@ const PayoutsSection = ({ event, orders, onOpenOrders }: { event: Event; orders:
           <h3 className="text-lg font-semibold text-foreground">Payouts</h3>
           <p className="text-sm text-muted-foreground">Your ticket money is transferred on the {payoutDaysLabel(policy)} of every month.</p>
         </div>
-        <p className="rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground">Sample data · today {shortDate(today)}</p>
+        <p className="rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground">Sample data · today {shortDate(today)}{view.live ? " · linked to the admin payout queue" : ""}</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -96,7 +101,7 @@ const PayoutsSection = ({ event, orders, onOpenOrders }: { event: Event; orders:
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-primary" />Next payout</p>
           <p className="mt-2 text-2xl font-bold tabular-nums">{next ? baht(next.amount) : baht(0)}</p>
           <p className="mt-1 text-sm">{next ? `on ${shortDate(next.payoutDate)}` : "No payout scheduled"}</p>
-          {next && <p className="mt-1 text-xs text-muted-foreground">{next.status === "scheduled" ? "Amount is final — cut-off has passed" : `Still changing until ${dayMonth(next.periodEnd)}`}</p>}
+          {next && <p className="mt-1 text-xs text-muted-foreground">{next.status === "collecting" ? `Still changing until ${dayMonth(next.periodEnd)}` : next.status === "failed" ? "The bank returned this transfer — MyTrails is fixing it" : next.status === "processing" ? "Cut-off has passed — MyTrails is transferring it" : "Amount is final — cut-off has passed"}</p>}
         </div>
         <div className="rounded-xl border border-border bg-card p-5 shadow-card">
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-success" />Transferred so far</p>
@@ -106,7 +111,7 @@ const PayoutsSection = ({ event, orders, onOpenOrders }: { event: Event; orders:
         <div className="rounded-xl border border-border bg-card p-5 shadow-card">
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Landmark className="h-4 w-4" />Receiving account</p>
           <p className="mt-2 text-lg font-semibold">{account ?? "Not set"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Change it in Dashboard → Payment Settings</p>
+          <p className={cn("mt-1 text-xs", view.accountPending ? "font-medium text-warning" : "text-muted-foreground")}>{view.accountPending ? "New account — payouts pause until MyTrails verifies it" : "Change it in Dashboard → Payment Settings"}</p>
         </div>
       </div>
 
@@ -143,7 +148,7 @@ const PayoutsSection = ({ event, orders, onOpenOrders }: { event: Event; orders:
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
           <li>Registrations paid on days 1–15 are transferred on the {Math.max(...policy.payoutDays)}th; from the 16th to month-end, on the {Math.min(...policy.payoutDays)}th of the next month.</li>
           <li>Runners pay the service fees at checkout, so you receive the full ticket price.</li>
-          <li>An approved refund comes out of the next payout that has not been transferred yet.</li>
+          <li>{view.live ? "An approved refund comes out of the round still collecting sales. If that round cannot cover it, it comes out of the round waiting to be transferred." : "An approved refund comes out of the next payout that has not been transferred yet."}</li>
         </ul>
       </div>
     </div>

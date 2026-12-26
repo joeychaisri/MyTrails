@@ -38,8 +38,16 @@ const REFUND_REASONS = [
   { id: "other", label: "Other", percent: 70 },
 ] as const;
 
-export function RefundDialog({ order, today, payoutDays, onClose, onSubmit }: {
-  order: Order | null; today: string; payoutDays: [number, number]; onClose: () => void; onSubmit: (order: Order, refund: RefundCase) => void;
+/** Where an order's ticket money is right now, and which payout a refund will come out of. */
+export interface MoneyInfo { afterPayout: boolean; paidRound?: string; deductRound: string }
+export const moneyInfoFromDates = (order: Order, today: string, payoutDays: [number, number]): MoneyInfo => ({
+  afterPayout: saleAlreadyTransferred(orderDate(order), today, payoutDays),
+  paidRound: roundFor(orderDate(order), payoutDays).payoutDate,
+  deductRound: nextPayoutAfter(today, payoutDays),
+});
+
+export function RefundDialog({ order, today, info, onClose, onSubmit }: {
+  order: Order | null; today: string; info: MoneyInfo; onClose: () => void; onSubmit: (order: Order, refund: RefundCase) => void;
 }) {
   const { settings } = useEventsStore();
   const [reason, setReason] = useState<(typeof REFUND_REASONS)[number]["id"]>("standard");
@@ -51,8 +59,7 @@ export function RefundDialog({ order, today, payoutDays, onClose, onSubmit }: {
   const percent = choice === "custom" ? Math.min(100, Math.max(0, parseFloat(custom) || 0)) : Number(choice);
   const amount = Math.round((order.amount * percent) / 100);
   const fees = runnerCharge(order.amount, 1, settings.fee).nonRefundable;
-  const afterPayout = saleAlreadyTransferred(orderDate(order), today, payoutDays);
-  const deductRound = nextPayoutAfter(today, payoutDays);
+  const { afterPayout, deductRound, paidRound } = info;
   const pickReason = (id: typeof reason) => {
     setReason(id);
     const preset = REFUND_REASONS.find((r) => r.id === id)!.percent;
@@ -112,7 +119,7 @@ export function RefundDialog({ order, today, payoutDays, onClose, onSubmit }: {
             <p className="font-medium">{afterPayout ? "This order's money has already been transferred to you" : "This order's money is still held by MyTrails"}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {afterPayout
-                ? `It went out in the ${dayMonth(roundFor(orderDate(order), payoutDays).payoutDate)} payout. ${baht(amount)} will be deducted from your ${dayMonth(deductRound)} payout. If that payout is smaller than the refund, you send the difference back.`
+                ? `It went out in the ${paidRound ? dayMonth(paidRound) : "last"} payout. ${baht(amount)} will be deducted from your ${dayMonth(deductRound)} payout. If that payout is smaller than the refund, you send the difference back.`
                 : `${baht(amount)} comes out of your ${dayMonth(deductRound)} payout before it is transferred.`}
             </p>
           </div>
@@ -254,8 +261,10 @@ function Chip({ label, tone }: { label: string; tone: string }) {
   return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", tone)}>{label}</span>;
 }
 
-export function MoneyCasesPanel({ orders, onRefundStatus, onDistanceStatus }: {
+export function MoneyCasesPanel({ orders, onRefundStatus, onDistanceStatus, financePaysInAdmin = false }: {
   orders: Order[];
+  /** Linked event: the refund is paid from the admin payout queue, not simulated here. */
+  financePaysInAdmin?: boolean;
   onRefundStatus: (order: Order, status: RefundCaseStatus) => void;
   onDistanceStatus: (order: Order, status: DistanceChangeStatus) => void;
 }) {
@@ -289,7 +298,9 @@ export function MoneyCasesPanel({ orders, onRefundStatus, onDistanceStatus }: {
               </div>
               <div className="flex flex-wrap gap-2">
                 {r.status === "link_sent" && <><Button size="sm" variant="outline" onClick={() => onRefundStatus(o, "runner_confirmed")}>Demo: runner confirms</Button><Button size="sm" variant="ghost" onClick={() => onRefundStatus(o, "cancelled")}>Cancel</Button></>}
-                {r.status === "runner_confirmed" && <Button size="sm" variant="outline" onClick={() => onRefundStatus(o, "refunded")}>Demo: finance pays the runner</Button>}
+                {r.status === "runner_confirmed" && (financePaysInAdmin
+                  ? <p className="max-w-[220px] text-right text-xs text-muted-foreground">Waiting for MyTrails finance. It is in the admin queue under Runner Refunds.</p>
+                  : <Button size="sm" variant="outline" onClick={() => onRefundStatus(o, "refunded")}>Demo: finance pays the runner</Button>)}
               </div>
             </li>
           );

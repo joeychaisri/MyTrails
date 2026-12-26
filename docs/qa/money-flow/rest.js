@@ -3,7 +3,8 @@ const SET = '/organizer/admin?page=settings';
 const toReview = async p => { for (let i = 0; i < 6; i++) { const n = p.getByRole('button', { name: /^(Next|Continue)/ }); if (await n.count() && await n.first().isEnabled().catch(() => false)) { await n.first().click(); await p.waitForTimeout(300); } } };
 const asOrganizer = async p => { await p.evaluate(() => localStorage.setItem('mt_role', 'organizer')); };
 const asAdmin = async p => { await p.evaluate(() => localStorage.setItem('mt_role', 'admin')); };
-const ORD = '/organizer/events/1/orders', PAY = '/organizer/events/1/payouts';
+// Event 6 follows the calendar (not linked to the admin ledger); event 1 is the linked one, tested in cross.js.
+const ORD = '/organizer/events/6/orders', PAY = '/organizer/events/6/payouts';
 const openOrder = async (p, id) => { await p.getByRole('row', { name: new RegExp(id) }).first().click(); await p.waitForTimeout(400); };
 const refund = async (p, id, pick) => { await openOrder(p, id); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(400); if (pick) await pick(p); };
 const dialog = p => p.getByRole('dialog');
@@ -97,19 +98,19 @@ const dialog = p => p.getByRole('dialog');
   J = 'O2 หน้ารอบโอน';
   await t('O2-01', 'organizer', J, 'เห็นรอบถัดไป รอบที่โอนแล้ว และรอบที่ยังเก็บยอด', async p => {
     await p.go(PAY);
-    await has(p, /Next payout ฿10,600 on 10 Feb 2025/); await has(p, /Transferred so far ฿5,500/);
-    await has(p, /Pays on 10 Feb Scheduled Next payout/); await has(p, /Pays on 25 Feb Collecting/); await has(p, /Paid on 25 Jan Transferred/);
-    return 'รอบ 10 ก.พ. 10,600 · โอนแล้ว 5,500';
+    await has(p, /Next payout ฿10,600 on 10 Feb 2027/); await has(p, /Transferred so far ฿10,300/);
+    await has(p, /Pays on 10 Feb Collecting Next payout/); await has(p, /Paid on 25 Jan Transferred/); await has(p, /Paid on 10 Jan Transferred/);
+    return 'รอบ 10 ก.พ. 10,600 กำลังเก็บยอด · โอนแล้ว 2 รอบ รวม 10,300';
   });
   await t('O2-02', 'organizer', J, 'กดเปิดรอบที่โอนแล้ว เห็นยอดขายและเลขอ้างอิง', async p => {
     await p.go(PAY);
     await p.getByRole('button', { name: /Paid on 25 Jan/ }).click(); await p.waitForTimeout(300);
-    await has(p, /Transferred to your account ฿5,500/); await has(p, /Bank reference MT-20250125/);
+    await has(p, /Transferred to your account ฿5,500/); await has(p, /Bank reference MT-20270125/);
     return 'รอบ 25 ม.ค. โอน 5,500 บาท';
   });
   await t('O2-03', 'organizer', J, 'คืนเงินจนเกินยอดที่รอโอน: ขึ้นแถบให้ส่งเงินคืน', async p => {
     await p.go(ORD);
-    for (const id of ['ORD-001', 'ORD-002', 'ORD-003', 'ORD-004', 'ORD-011', 'ORD-012', 'ORD-013']) {
+    for (const id of ['ORD-001', 'ORD-002', 'ORD-003', 'ORD-004', 'ORD-011', 'ORD-012', 'ORD-013', 'ORD-015', 'ORD-016']) {
       const row = p.getByRole('row', { name: new RegExp(id) }).first(); if (!(await row.count())) continue;
       await row.click(); await p.waitForTimeout(250);
       const b = p.getByRole('button', { name: 'Refund', exact: true });
@@ -119,8 +120,8 @@ const dialog = p => p.getByRole('dialog');
     await p.go(PAY);
     const txt = await p.txt(); const m = txt.match(/You need to send (฿[\d,]+) back to MyTrails/);
     expect(m, 'owed banner missing: next=' + (txt.match(/Next payout (฿[\d,]+)/) || [])[1]);
-    expect(m[1] === '฿5,500', 'owed should be 5,500, got ' + m[1]);
-    return 'คืนเงินครบ 7 ออเดอร์ รวม 16,100 เกินยอดรอโอน 10,600 ขึ้นแถบให้ส่งคืน 5,500';
+    expect(m[1] === '฿10,300', 'owed should be 10,300, got ' + m[1]);
+    return 'คืนเงินครบ 9 ออเดอร์ รวม 20,900 เกินยอดรอโอน 10,600 ขึ้นแถบให้ส่งคืน 10,300';
   });
 
   J = 'O4 คืนเงิน';
@@ -173,7 +174,7 @@ const dialog = p => p.getByRole('dialog');
   await t('O4-08', 'organizer', J, 'ยอดรอบโอนลดตามเงินคืน', async p => {
     await p.go(ORD); await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
     await p.go(PAY);
-    await has(p, /Next payout ฿8,850/); await has(p, /Refund · order ORD-001 · approved 1 Feb −฿1,750/); await has(p, /1 refund is in progress/);
+    await has(p, /Next payout ฿8,850/); await has(p, /Refund · order ORD-001 −฿1,750/); await has(p, /1 refund is in progress/);
     return '10,600 − 1,750 = 8,850';
   });
   await t('O4-09', 'organizer', J, 'ยกเลิกคำขอ: สถานะออเดอร์และยอดรอบโอนกลับเหมือนเดิม', async p => {
@@ -222,9 +223,9 @@ const dialog = p => p.getByRole('dialog');
     const row = await p.getByRole('row', { name: /ORD-004/ }).first().innerText();
     expect(/100K Ultra/.test(row) && /3,000/.test(row), 'order should be 100K ฿3,000: ' + row.slice(0, 140));
     await has(p, /Distance changed/); await has(p, /Reassign the BIB number/);
-    await p.go(PAY); await p.getByRole('button', { name: /Pays on 25 Feb/ }).click(); await p.waitForTimeout(300);
-    await has(p, /Pays on 25 Feb Collecting Sales 1 Feb – 15 Feb · 1 registration/); await has(p, /So far ฿1,200/);
-    return 'ออเดอร์เป็น 100K Ultra 3,000 บาท และ 1,200 เข้ารอบ 25 ก.พ.';
+    await p.go(PAY);
+    await has(p, /Sales 16 Jan – 31 Jan · 6 registrations/); await has(p, /Next payout ฿11,800/);
+    return 'ออเดอร์เป็น 100K Ultra 3,000 บาท และส่วนต่าง 1,200 เข้ารอบ 10 ก.พ. เป็น 11,800';
   });
   await t('O5-03', 'organizer', J, 'ลิงก์หมดอายุ: ระยะไม่เปลี่ยน และสร้างลิงก์ใหม่ได้', async p => {
     await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Create payment link/ }).click(); await p.waitForTimeout(500);
@@ -262,8 +263,8 @@ const dialog = p => p.getByRole('dialog');
   await t('O3-01', 'organizer', J, 'แจ้งเตือนบอกรอบที่โอนแล้วและรอบถัดไป กดแล้วไปหน้า Payouts', async p => {
     await p.go('/organizer/dashboard');
     await p.getByRole('button', { name: 'Notifications' }).click(); await p.waitForTimeout(400);
-    await has(p, /Next payout 10 Feb — ฿10,600/); await has(p, /Payout transferred — ฿5,500/);
-    await p.getByRole('menuitem', { name: /Next payout 10 Feb/ }).first().click(); await p.waitForTimeout(700);
+    await has(p, /Next payout 25 Jan — ฿5,500/); await has(p, /Payout transferred — ฿4,800/);
+    await p.getByRole('menuitem', { name: /Next payout 25 Jan/ }).first().click(); await p.waitForTimeout(700);
     expect(/\/organizer\/events\/\d+\/payouts/.test(p.url()), 'should land on payouts: ' + p.url());
     return 'กดแล้วไปหน้า Payouts ของงานนั้น';
   });

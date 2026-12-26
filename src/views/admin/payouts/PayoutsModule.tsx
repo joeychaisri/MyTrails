@@ -3,12 +3,16 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { eventCalculation } from "@/lib/payout-scheduled/calculation";
-import { validateScheduledState } from "@/lib/payout-scheduled/storage";
 import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
+import { useLinkedOrders } from "@/hooks/data/useLinkedOrders";
+import { LINKED_LEDGER_EVENT_ID, LINKED_ORGANIZER_EVENT_ID, refundsAwaitingFinance } from "@/lib/linkedEvent";
+import { saveCase } from "@/lib/moneyCases";
+import type { Order } from "@/data/mockData";
+import { freshLedger, loadLedger, payRunnerRefund, saveLedger, syncLinkedSales } from "./ledgerStore";
 import type { ScheduledAction, ScheduledActor, ScheduledDemoState } from "@/lib/payout-scheduled/types";
 import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
 import { date, exceptionsFor, money } from "./shared";
-import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, RepaymentsPage, StatementsPage, type BulkKind, type PayoutRow } from "./pages";
+import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, RepaymentsPage, RunnerRefundsPage, StatementsPage, type BulkKind, type PayoutRow } from "./pages";
 
 /**
  * Twice-monthly payouts (10th and 25th for every event) — agreed 25 Dec 2026; replaces the
@@ -18,17 +22,14 @@ import { ClosingPage, CycleDetailPage, ExceptionsPage, PayoutQueuePage, Repaymen
  * Navigation is a path string ("/queue", "/event/:id/:cycle", "/exceptions", "/statements/:id/:cycle", "/closing/:id")
  * kept in the admin URL (?page=financials&view=...).
  */
-export const PAYOUTS_STORAGE_KEY = "mytrails-payouts-v2";
-const fresh = () => ({ state: structuredClone(demoSeed), now: DEMO_NOW });
-function load(): { state: ScheduledDemoState; now: string } {
-  try { const raw = localStorage.getItem(PAYOUTS_STORAGE_KEY); if (!raw) return fresh(); const v = JSON.parse(raw); return { state: validateScheduledState(v.state), now: v.now ?? DEMO_NOW }; }
-  catch { return fresh(); }
-}
+export { PAYOUTS_STORAGE_KEY } from "./ledgerStore";
+const fresh = freshLedger, load = loadLedger;
 
 export const payoutsExceptionCount = () => exceptionsFor(load().state.events).filter(x => x.severity !== "info").length;
 
 export const payoutsSections = [
   { id: "queue", label: "Payout Queue" },
+  { id: "refunds", label: "Runner Refunds" },
   { id: "repayments", label: "Organizer Repayments" },
   { id: "exceptions", label: "Exceptions" },
   { id: "statements", label: "Statements" },
@@ -36,7 +37,7 @@ export const payoutsSections = [
 ] as const;
 export const payoutsTitle = (view: string) => {
   const s = view.split("/").filter(Boolean)[0] ?? "queue";
-  return ({ queue: "Payout Queue", event: "Payout Cycle", exceptions: "Exceptions", statements: "Organizer Statements", closing: "Event Account Closing", repayments: "Organizer Repayments" } as Record<string, string>)[s] ?? "Payout Queue";
+  return ({ queue: "Payout Queue", event: "Payout Cycle", exceptions: "Exceptions", statements: "Organizer Statements", closing: "Event Account Closing", repayments: "Organizer Repayments", refunds: "Runner Refunds" } as Record<string, string>)[s] ?? "Payout Queue";
 };
 
 const actionLabels: Record<ScheduledAction["type"], string> = {
@@ -56,7 +57,28 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
   const exceptions = exceptionsFor(state.events).filter(x => x.severity !== "info").length;
   useEffect(() => { onExceptionCount?.(exceptions); }, [exceptions, onExceptionCount]);
 
-  const save = (next: { state: ScheduledDemoState; now: string }) => { setData(next); try { localStorage.setItem(PAYOUTS_STORAGE_KEY, JSON.stringify(next)); } catch { /* demo only */ } };
+  const save = (next: { state: ScheduledDemoState; now: string }) => { setData(next); saveLedger(next); };
+  // The linked organizer event: bring in sales the organizer side recorded, and know which
+  // runner refunds are confirmed but not paid yet (they hold that event's payout).
+  const { orders: linkedOrders, refresh: refreshLinked } = useLinkedOrders();
+  useEffect(() => {
+    const synced = syncLinkedSales({ state, now }, linkedOrders);
+    if (synced.state !== state) save(synced);
+    // Runs when the organizer's orders change; `state` is read fresh on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedOrders]);
+  const unpaidRefunds = refundsAwaitingFinance(linkedOrders);
+  const blocked = unpaidRefunds.length ? new Map([[LINKED_LEDGER_EVENT_ID, `${unpaidRefunds.length} runner refund${unpaidRefunds.length === 1 ? " is" : "s are"} confirmed and not paid yet. Pay ${unpaidRefunds.length === 1 ? "it" : "them"} first so this payout is correct.`]]) : new Map<string, string>();
+  const payRefund = (order: Order) => {
+    setError(""); setNotice("");
+    try {
+      save(payRunnerRefund({ state, now }, order));
+      const stamp = new Date(Date.parse(now) + 7 * 3600_000).toISOString().slice(0, 19).replace("T", " ");
+      saveCase(LINKED_ORGANIZER_EVENT_ID, order.id, { refund: { ...order.refund!, status: "refunded" } }, { timestamp: stamp, type: "payment", description: "การเงิน MyTrails คืนเงินให้นักวิ่งแล้ว", amount: order.refund!.amount, actor: "MyTrails finance" });
+      refreshLinked();
+      setNotice(`Refund to ${order.buyerName} recorded as paid. The organizer's order now shows Refunded.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "The refund could not be recorded."); }
+  };
   const request = (action: ScheduledAction, eventId: string) => { setError(""); setNotice(""); setPending({ action, eventId }); };
   const apply = () => {
     if (!pending) return;
@@ -100,21 +122,22 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
     if (failed.length) setError(`${done} done. Not completed — ${failed.join(" · ")}`);
     else setNotice(bulk.kind === "approve" ? `${done} payouts approved and locked for transfer.` : `${done} transfers recorded from the bank upload. Statements are ready for organizers.`);
   };
-  const reset = () => { save(fresh()); setError(""); setNotice("Demo data reset to the starting point."); go("/queue"); };
+  const reset = () => { save(syncLinkedSales(fresh(), linkedOrders)); setError(""); setNotice("Payout data reset to the starting point. Refunds and distance changes the organizer opened are kept."); go("/queue"); };
 
   const event = section === "event" ? state.events.find(e => e.id === a) : undefined;
   const cycle = event ? (b ? event.cycles.find(c => c.id === b) : event.cycles.at(-1)) : undefined;
   const page = () => {
     switch (section) {
-      case "event": return event ? <CycleDetailPage key={`${event.id}-${cycle?.id}`} event={event} cycle={cycle} actor={actor} now={now} go={go}
+      case "event": return event ? <CycleDetailPage key={`${event.id}-${cycle?.id}`} event={event} cycle={cycle} actor={actor} now={now} go={go} blockedReason={blocked.get(event.id)}
         onAction={act => request(act, event.id)}
         onAdvancePayoutDate={() => cycle && save({ state, now: new Date(Math.max(Date.parse(now), Date.parse(cycle.window.payoutDate + "T05:00:00Z"))).toISOString() })} />
         : <p className="text-sm text-muted-foreground">Payout record not found. <button className="underline" onClick={() => go("/queue")}>Back to the queue</button></p>;
+      case "refunds": return <RunnerRefundsPage orders={linkedOrders} onPay={payRefund} go={go} />;
       case "repayments": return <RepaymentsPage events={state.events} go={go} now={now} onAction={request} />;
       case "exceptions": return <ExceptionsPage events={state.events} actor={actor} onAction={request} go={go} />;
       case "statements": return <StatementsPage events={state.events} eventId={a} cycleId={b} go={go} />;
       case "closing": return <ClosingPage events={state.events} eventId={a} actor={actor} now={now} onAction={request} go={go} />;
-      default: return <PayoutQueuePage events={state.events} now={now} go={go} onBulk={(kind, rows) => { setError(""); setNotice(""); setBulk({ kind, rows }); }} />;
+      default: return <PayoutQueuePage events={state.events} now={now} go={go} blockedIds={new Set(blocked.keys())} onBulk={(kind, rows) => { setError(""); setNotice(""); setBulk({ kind, rows }); }} />;
     }
   };
   const pendingEvent = pending && state.events.find(e => e.id === pending.eventId);

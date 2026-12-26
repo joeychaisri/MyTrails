@@ -3,6 +3,9 @@ import { useEventsStore } from "@/contexts/EventsContext";
 import { applyCases } from "@/lib/moneyCases";
 import { ordersForEvent } from "./useOrders";
 import { baht, dayMonth, eventRounds, shortDate } from "@/views/organizer/event-manager/payoutModel";
+import { fromDates, fromLedger } from "@/views/organizer/event-manager/payoutView";
+import { isLinkedEvent } from "@/lib/linkedEvent";
+import { linkedEvent, loadLedger } from "@/views/admin/payouts/ledgerStore";
 
 // In-app notifications for the ORGANIZER side, derived on the fly from the
 // shared store (events + registrations) — nothing is persisted, so this works
@@ -47,6 +50,7 @@ export function useNotifications(organizerId: string | null): Notification[] {
 
   return useMemo(() => {
     if (!organizerId) return [];
+    const ledger = loadLedger();
     const mine = events.filter((e) => e.organizerId === organizerId);
     const mineById = new Map(mine.map((e) => [e.id, e]));
     const list: Notification[] = [];
@@ -83,8 +87,19 @@ export function useNotifications(organizerId: string | null): Notification[] {
       // Payout rounds (10th and 25th) for events that are selling.
       if (e.status === "live" && e.sold > 0) {
         const orders = applyCases(ordersForEvent(e.id, registrations, events), e.id);
-        const { rounds, next } = eventRounds(orders, payoutDays);
+        // The linked event follows what finance did in the shared ledger; the others follow the calendar.
+        const shared = isLinkedEvent(e.id) ? linkedEvent(ledger) : undefined;
+        const { rounds, next } = shared ? fromLedger(shared, ledger.now, orders) : fromDates(eventRounds(orders, payoutDays));
         const last = rounds.filter((r) => r.status === "transferred" && r.amount > 0).at(-1);
+        if (next?.status === "failed")
+          list.push({
+            id: `evt-${e.id}-payout-failed-${next.payoutDate}`,
+            kind: "payout_scheduled",
+            title: `Transfer of ${baht(next.amount)} did not go through`,
+            body: `"${e.title}" — the bank returned the ${dayMonth(next.payoutDate)} transfer. MyTrails is fixing it; check your payout account details.`,
+            eventId: e.id,
+            at: next.payoutDate,
+          });
         if (last)
           list.push({
             id: `evt-${e.id}-payout-${last.payoutDate}`,
@@ -94,12 +109,14 @@ export function useNotifications(organizerId: string | null): Notification[] {
             eventId: e.id,
             at: last.payoutDate,
           });
-        if (next?.status === "scheduled" && next.amount > 0)
+        if ((next?.status === "scheduled" || next?.status === "processing") && next.amount > 0)
           list.push({
             id: `evt-${e.id}-payout-next-${next.payoutDate}`,
             kind: "payout_scheduled",
             title: `Next payout ${dayMonth(next.payoutDate)} — ${baht(next.amount)}`,
-            body: `"${e.title}" — ${baht(next.amount)} will be transferred on ${shortDate(next.payoutDate)}. The amount is final.`,
+            body: next.status === "processing"
+              ? `"${e.title}" — ${baht(next.amount)} for ${shortDate(next.payoutDate)} is being checked and transferred by MyTrails.`
+              : `"${e.title}" — ${baht(next.amount)} will be transferred on ${shortDate(next.payoutDate)}. The amount is final.`,
             eventId: e.id,
             at: next.periodEnd,
           });

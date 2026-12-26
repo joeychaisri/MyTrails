@@ -1,4 +1,4 @@
-import type { DistanceChangeCase, Order, RefundCase } from "@/data/mockData";
+import type { DistanceChangeCase, Order, OrderLogEntry, RefundCase } from "@/data/mockData";
 
 /**
  * Refund and distance-change cases an organizer opens on an order. Prototype-only:
@@ -6,7 +6,7 @@ import type { DistanceChangeCase, Order, RefundCase } from "@/data/mockData";
  * notifications can read them. Nothing here reaches Supabase.
  */
 export const MONEY_CASES_KEY = "mytrails-money-cases-v1";
-export type OrderCases = { refund?: RefundCase; distanceChange?: DistanceChangeCase };
+export type OrderCases = { refund?: RefundCase; distanceChange?: DistanceChangeCase; log?: OrderLogEntry[] };
 type Stored = Record<string, Record<string, OrderCases>>; // eventId → orderId → cases
 
 function read(): Stored {
@@ -16,10 +16,12 @@ function read(): Stored {
 export const loadCases = (eventId: string): Record<string, OrderCases> => read()[eventId] ?? {};
 export const loadAllCases = (): Stored => read();
 
-export function saveCase(eventId: string, orderId: string, patch: OrderCases): void {
+/** Save a case change; `entry` is appended to the order's stored history. */
+export function saveCase(eventId: string, orderId: string, patch: OrderCases, entry?: OrderLogEntry): void {
   try {
     const all = read();
-    all[eventId] = { ...all[eventId], [orderId]: { ...all[eventId]?.[orderId], ...patch } };
+    const old = all[eventId]?.[orderId];
+    all[eventId] = { ...all[eventId], [orderId]: { ...old, ...patch, log: entry ? [...(old?.log ?? []), entry] : old?.log } };
     localStorage.setItem(MONEY_CASES_KEY, JSON.stringify(all));
   } catch { /* prototype only */ }
 }
@@ -30,7 +32,8 @@ export function applyCases(orders: Order[], eventId: string): Order[] {
   return orders.map((o) => {
     const c = cases[o.id];
     if (!c) return o;
-    let next: Order = { ...o, ...c };
+    const { log, ...rest } = c;
+    let next: Order = { ...o, ...rest, log: [...o.log, ...(log ?? [])] };
     if (c.distanceChange?.status === "completed") next = { ...next, category: c.distanceChange.to, amount: c.distanceChange.toPrice };
     if (c.refund && c.refund.status !== "cancelled") next = { ...next, status: c.refund.status === "refunded" ? "refunded" : "pending_refund" };
     return next;

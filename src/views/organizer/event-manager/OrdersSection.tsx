@@ -55,7 +55,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { DistanceChangeCase, DistanceChangeStatus, Event, Order, OrderLogEntry, Participant, OrderStatus, PaymentMethod, RefundCase, RefundCaseStatus } from "@/data/mockData";
 import { useToast } from "@/hooks/use-toast";
 import { saveCase } from "@/lib/moneyCases";
-import { DistanceChangeDialog, MoneyCasesPanel, RefundDialog, distanceOptions } from "./MoneyActions";
+import { DistanceChangeDialog, MoneyCasesPanel, RefundDialog, distanceOptions, moneyInfoFromDates, type MoneyInfo } from "./MoneyActions";
 import { baht, organizerToday, paidThroughPlatform } from "./payoutModel";
 import { useEventsStore } from "@/contexts/EventsContext";
 import {
@@ -126,6 +126,8 @@ interface OrdersSectionProps {
   state: OrdersSectionState;
   /** Catalog pins: open a money dialog on the first eligible order. */
   initialAction?: "refund" | "distance";
+  /** Set for the event that shares the admin ledger: today and money position come from the ledger. */
+  linked?: { today: string; info: (order: Order) => MoneyInfo };
 }
 
 // Money actions apply to a paid order that is not already refunded. A refund through the
@@ -133,10 +135,10 @@ interface OrdersSectionProps {
 const canOpenMoneyCase = (o: Order) => COLLECTED_STATUSES.includes(o.status);
 const canRefund = (o: Order) => canOpenMoneyCase(o) && paidThroughPlatform(o) && !o.refund;
 
-const OrdersSection = ({ eventId, event, orders, setOrders, participants, setParticipants, state, initialAction }: OrdersSectionProps) => {
+const OrdersSection = ({ eventId, event, orders, setOrders, participants, setParticipants, state, initialAction, linked }: OrdersSectionProps) => {
   const { registrations, verifySlip, settings } = useEventsStore();
   const { toast } = useToast();
-  const today = organizerToday(orders);
+  const today = linked?.today ?? organizerToday(orders);
   const firstEligible = () => orders.find((o) => canRefund(o) && !o.distanceChange) ?? null;
   const [refundOrder, setRefundOrder] = useState<Order | null>(() => (initialAction === "refund" ? firstEligible() : null));
   const [distanceOrder, setDistanceOrder] = useState<Order | null>(() => (initialAction === "distance" ? firstEligible() : null));
@@ -146,8 +148,9 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
 
   const submitRefund = (order: Order, refund: RefundCase) => {
     const withPrev = { ...refund, previousStatus: order.status };
-    patchOrder(order.id, { refund: withPrev, status: "pending_refund" }, { timestamp: logTime(), type: "refund_request", description: `อนุมัติคืนเงิน ${refund.percent}% · ส่งลิงก์ให้นักวิ่งแล้ว`, amount: refund.amount, actor: "Organizer" });
-    saveCase(eventId, order.id, { refund: withPrev });
+    const entry: OrderLogEntry = { timestamp: logTime(), type: "refund_request", description: `อนุมัติคืนเงิน ${refund.percent}% · ส่งลิงก์ให้นักวิ่งแล้ว`, amount: refund.amount, actor: "Organizer" };
+    patchOrder(order.id, { refund: withPrev, status: "pending_refund" }, entry);
+    saveCase(eventId, order.id, { refund: withPrev }, entry);
     setRefundOrder(null);
     toast({ title: "Refund link sent", description: `${order.buyerName} · ${baht(refund.amount)} · waiting for the runner to confirm.` });
   };
@@ -155,8 +158,9 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
     const refund = { ...order.refund!, status };
     const orderStatus: OrderStatus = status === "refunded" ? "refunded" : status === "cancelled" ? (order.refund!.previousStatus ?? "complete_wait_receipt") : "pending_refund";
     const text = { runner_confirmed: "นักวิ่งยืนยันขอคืนเงินผ่านลิงก์", refunded: "การเงินคืนเงินให้นักวิ่งแล้ว", cancelled: "ยกเลิกคำขอคืนเงิน", link_sent: "ส่งลิงก์ให้นักวิ่ง" }[status];
-    patchOrder(order.id, { refund, status: orderStatus }, { timestamp: logTime(), type: status === "refunded" ? "payment" : "refund_request", description: text, amount: status === "refunded" ? refund.amount : undefined });
-    saveCase(eventId, order.id, { refund });
+    const entry: OrderLogEntry = { timestamp: logTime(), type: status === "refunded" ? "payment" : "refund_request", description: text, amount: status === "refunded" ? refund.amount : undefined };
+    patchOrder(order.id, { refund, status: orderStatus }, entry);
+    saveCase(eventId, order.id, { refund }, entry);
   };
   const applyDistance = (order: Order, change: DistanceChangeCase) => {
     // Participants use short labels ("50K"); match on the leading distance number.
@@ -165,12 +169,13 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
   };
   const submitDistance = (order: Order, change: DistanceChangeCase) => {
     const done = change.status === "completed";
-    patchOrder(order.id, { distanceChange: change, ...(done ? { category: change.to, amount: change.toPrice } : {}) }, {
+    const entry: OrderLogEntry = {
       timestamp: logTime(), type: "distance_change", actor: "Organizer",
       description: done ? `เปลี่ยนระยะ ${change.from} → ${change.to}` : `ขอเปลี่ยนระยะ ${change.from} → ${change.to} · ส่งลิงก์จ่ายส่วนต่างแล้ว`,
       amount: change.difference > 0 ? change.difference : undefined,
-    });
-    saveCase(eventId, order.id, { distanceChange: change });
+    };
+    patchOrder(order.id, { distanceChange: change, ...(done ? { category: change.to, amount: change.toPrice } : {}) }, entry);
+    saveCase(eventId, order.id, { distanceChange: change }, entry);
     if (done) applyDistance(order, change);
     setDistanceOrder(null);
     toast(done
@@ -180,12 +185,13 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
   const setDistanceStatus = (order: Order, status: DistanceChangeStatus) => {
     const change = { ...order.distanceChange!, status };
     const done = status === "completed";
-    patchOrder(order.id, { distanceChange: change, ...(done ? { category: change.to, amount: change.toPrice } : {}) }, {
+    const entry: OrderLogEntry = {
       timestamp: logTime(), type: done ? "payment" : "distance_change",
       description: done ? `นักวิ่งจ่ายส่วนต่างแล้ว · เปลี่ยนเป็น ${change.to}` : "ลิงก์จ่ายส่วนต่างหมดอายุ · ยังอยู่ระยะเดิม",
       amount: done ? change.difference : undefined,
-    });
-    saveCase(eventId, order.id, { distanceChange: change });
+    };
+    patchOrder(order.id, { distanceChange: change, ...(done ? { category: change.to, amount: change.toPrice } : {}) }, entry);
+    saveCase(eventId, order.id, { distanceChange: change }, entry);
     if (done) applyDistance(order, change);
   };
   useEffect(() => {
@@ -724,8 +730,8 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
               );
             })()}
 
-            <MoneyCasesPanel orders={orders} onRefundStatus={setRefundStatus} onDistanceStatus={setDistanceStatus} />
-            {refundOrder && <RefundDialog order={refundOrder} today={today} payoutDays={settings.fee.payoutDays} onClose={() => setRefundOrder(null)} onSubmit={submitRefund} />}
+            <MoneyCasesPanel orders={orders} onRefundStatus={setRefundStatus} onDistanceStatus={setDistanceStatus} financePaysInAdmin={Boolean(linked)} />
+            {refundOrder && <RefundDialog order={refundOrder} today={today} info={linked ? linked.info(refundOrder) : moneyInfoFromDates(refundOrder, today, settings.fee.payoutDays)} onClose={() => setRefundOrder(null)} onSubmit={submitRefund} />}
             {distanceOrder && <DistanceChangeDialog order={distanceOrder} today={today} options={distanceOptions(event, orders)} onClose={() => setDistanceOrder(null)} onSubmit={submitDistance} />}
 
             {/* Table */}

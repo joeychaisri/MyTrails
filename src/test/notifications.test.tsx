@@ -57,13 +57,21 @@ describe("useNotifications — event lifecycle (seed store)", () => {
     expect(scheduled?.title).toContain("15 Oct 2026"); // event 4 publishAt
   });
 
-  it("announces the transferred round and the next scheduled one (10th / 25th)", () => {
+  it("follows the shared ledger for the linked event: 10 Jan transferred, 25 Jan being transferred", () => {
     const { result } = harness();
     const forEvent1 = result.current.notifications.filter((n) => n.eventId === "1");
     const transferred = forEvent1.find((n) => n.kind === "payout_transferred");
-    expect(transferred?.body).toContain("25 Jan 2025");
+    expect(transferred?.title).toContain("฿4,800");
+    expect(transferred?.body).toContain("10 Jan 2027");
     const next = forEvent1.find((n) => n.kind === "payout_scheduled");
-    expect(next?.title).toContain("Next payout 10 Feb");
+    expect(next?.title).toContain("Next payout 25 Jan — ฿5,500");
+    expect(next?.body).toContain("being checked and transferred");
+  });
+
+  it("follows the calendar for an event that is not linked", () => {
+    const { result } = harness();
+    const forEvent6 = result.current.notifications.filter((n) => n.eventId === "6");
+    expect(forEvent6.find((n) => n.kind === "payout_transferred")?.body).toContain("25 Jan 2027");
     // The after-event single payout notifications are gone with the old model.
     expect(result.current.notifications.some((n) => (n.kind as string).startsWith("payout_pa"))).toBe(false);
   });

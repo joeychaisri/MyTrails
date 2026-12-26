@@ -1,5 +1,7 @@
 import type { ScheduledAction, ScheduledDemoState, ScheduledEvent, ScheduledTransaction } from "@/lib/payout-scheduled/types";
 import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
+import { mockOrders } from "@/data/mockData";
+import { LINKED_LEDGER_EVENT_ID, saleTransactionsFor } from "@/lib/linkedEvent";
 
 // Demo "today": Monday 25 Jan 2027, 12:00 Bangkok — a payout day.
 // Every event is paid twice a month, on the 10th and the 25th (agreed 25 Dec 2026).
@@ -43,6 +45,17 @@ function paidPrev(e: ScheduledEvent, ref: string) {
   e = act(e, { type: "submit", cycleId: RUN_PREV.cycleId }, "operator", at);
   e = act(e, { type: "approve", cycleId: RUN_PREV.cycleId }, "approver", "2027-01-10T02:30:00Z");
   return act(e, { type: "confirm-transfer", cycleId: RUN_PREV.cycleId, reference: ref, confirmedAt: "2027-01-10T04:00:00Z", evidenceName: `${ref}.pdf` }, "operator", "2027-01-10T04:00:00Z");
+}
+
+// The one event shared with the organizer side (organizer event "1"). Its sales are the organizer's
+// own sample orders, so both sides show the same money: Dec registrations were paid on 10 Jan,
+// 14–15 Jan registrations wait in today's 25 Jan run, later ones collect for 10 Feb.
+function linkedSeed(): ScheduledEvent {
+  const event: ScheduledEvent = {
+    ...base(LINKED_LEDGER_EVENT_ID, "Doi Inthanon Trail Challenge", "Trail Events Co.", "KBank ···789-0", 0, 0),
+    transactions: saleTransactionsFor(mockOrders, DEMO_NOW),
+  };
+  return openNow(paidPrev(event, "KB-0110-7890"));
 }
 
 function createSeed(): ScheduledDemoState {
@@ -91,6 +104,6 @@ function createSeed(): ScheduledDemoState {
   const huaHin = act(base("hua-hin", "Hua Hin Beach Run 2027", "Seaside Events Co.", "SCB ···2207", 700, 900, IN_NEXT), { type: "generate-cycle", ...RUN_NEXT });
   // 13. New event: first registrations, no payout round opened yet
   const setup = base("nan-highland", "Nan Highland Trail 2027", "Nan Mountain Runners", "KTB ···8820", 120, 1400, IN_NEXT);
-  return { version: 1, events: [review, approval, ready, growth, small, failed, bank, unmatched, recovery, netted, done, huaHin, setup] };
+  return { version: 1, events: [linkedSeed(), review, approval, ready, growth, small, failed, bank, unmatched, recovery, netted, done, huaHin, setup] };
 }
 export const demoSeed = createSeed();

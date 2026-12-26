@@ -23,6 +23,7 @@ import EventActionDialog, { EventActionMode } from "@/components/event/EventActi
 import DateRangeFilter, { DateFilterOption } from "@/components/DateRangeFilter";
 import { Event, UserProfile, PaymentInfo } from "@/data/mockData";
 import { useEventsStore } from "@/contexts/EventsContext";
+import { bankLabel, changeLinkedBank, loadLedger, saveLedger } from "@/views/admin/payouts/ledgerStore";
 import { useNotifications, type Notification } from "@/hooks/data/useNotifications";
 import { useOrganizerProfile } from "@/hooks/data/useOrganizerProfile";
 import { useToast } from "@/hooks/use-toast";
@@ -329,7 +330,15 @@ const DashboardView = ({
         open={paymentModalOpen}
         onOpenChange={setPaymentModalOpen}
         paymentInfo={paymentInfo}
-        onSave={(pay) => { setPaymentInfo(pay); store.updateMyAccount(scopeId, { profile, paymentInfo: pay }); }}
+        onSave={(pay) => {
+          setPaymentInfo(pay);
+          store.updateMyAccount(scopeId, { profile, paymentInfo: pay });
+          // The demo organizer's live event shares the admin payout ledger: a new account must be verified there.
+          if (scopeId === "org1" && pay.bank && pay.accountNumber) {
+            const ledger = loadLedger(), next = changeLinkedBank(ledger, bankLabel(pay));
+            if (next !== ledger) saveLedger(next);
+          }
+        }}
       />
 
       <AccountSecurityModal

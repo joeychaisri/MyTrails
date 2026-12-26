@@ -45,3 +45,22 @@ export function calculateScheduled({ policy, cutoffAt, transactions, committedCy
 export function eventCalculation(event: ScheduledEvent, cutoffAt = "9999-12-31T23:59:59.999Z") {
   return calculateScheduled({ policy:event.policy,transactions:event.transactions,cutoffAt,committedCycles:event.cycles.flatMap(c=>c.committed ? [c.committed] : []) });
 }
+
+/**
+ * What a round would pay if it were prepared right now: the cutoff figure, less any refund
+ * made after the cutoff that newer sales have not covered. The submit step, the admin
+ * preview and the organizer's Payouts page all use this, so they always show one number.
+ */
+export function payoutPreview(event: ScheduledEvent, cutoffAt: string) {
+  const calculation = eventCalculation(event, cutoffAt), live = eventCalculation(event);
+  const adjustment = Math.max(0, calculation.cashBalanceSatang - live.cashBalanceSatang);
+  if (adjustment) {
+    calculation.postCutoffRefundAdjustmentSatang = adjustment;
+    calculation.cashBalanceSatang -= adjustment;
+    calculation.feeToDeductSatang = Math.min(Math.max(calculation.cashBalanceSatang, 0), calculation.feeDueSatang - calculation.feeCollectedSatang);
+    calculation.feeOutstandingSatang = calculation.feeDueSatang - calculation.feeCollectedSatang - calculation.feeToDeductSatang;
+    calculation.payoutSatang = Math.max(calculation.cashBalanceSatang - calculation.feeToDeductSatang, 0);
+    calculation.recoveryDueSatang = Math.max(-calculation.cashBalanceSatang, 0);
+  }
+  return calculation;
+}

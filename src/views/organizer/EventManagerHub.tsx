@@ -41,7 +41,11 @@ import { useOverviewSectionState } from "./event-manager/OverviewSection";
 import OverviewNewSection from "./event-manager/OverviewNewSection";
 import OrdersSection, { useOrdersSectionState } from "./event-manager/OrdersSection";
 import PayoutsSection from "./event-manager/PayoutsSection";
-import { applyCases } from "@/lib/moneyCases";
+import { MONEY_CASES_KEY, applyCases } from "@/lib/moneyCases";
+import { isLinkedEvent } from "@/lib/linkedEvent";
+import { linkedEvent, loadLedger, saveLedger, syncLinkedSales, useLedger } from "@/views/admin/payouts/ledgerStore";
+import { eventRounds } from "./event-manager/payoutModel";
+import { fromDates, fromLedger, ledgerMoneyInfo } from "./event-manager/payoutView";
 import BibSection, { useBibSectionState } from "./event-manager/BibSection";
 import ParticipantsSection, { useParticipantsSectionState } from "./event-manager/ParticipantsSection";
 import PromotionsSection, { usePromotionsSectionState } from "./event-manager/PromotionsSection";
@@ -131,6 +135,29 @@ const HubBody = () => {
     });
   }, [liveOrders]);
 
+  // The linked event shares the admin payout ledger: its sales go into the ledger, and the
+  // payout rounds, "today" and refund position are read back from it.
+  const store = useEventsStore();
+  const linkedHere = isLinkedEvent(id);
+  const [ledger] = useLedger();
+  const ledgerEvent = linkedHere ? linkedEvent(ledger) : undefined;
+  useEffect(() => {
+    if (!linkedHere) return;
+    const current = loadLedger(), synced = syncLinkedSales(current, orders);
+    if (synced !== current) saveLedger(synced);
+  }, [linkedHere, orders]);
+  // Finance paying a refund in another tab changes the stored cases: rebuild from the source rows.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== MONEY_CASES_KEY && e.key !== null) return;
+      setOrders((prev) => applyCases(liveOrders, id ?? "").map((o) => ({ ...o, note: prev.find((x) => x.id === o.id)?.note ?? o.note })));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [liveOrders, id]);
+  const payoutView = ledgerEvent ? fromLedger(ledgerEvent, ledger.now, orders) : fromDates(eventRounds(orders, store.settings.fee.payoutDays));
+  const linkedMoney = ledgerEvent ? { today: payoutView.today, info: (o: Order) => ledgerMoneyInfo(ledgerEvent, ledger.now, o.id) } : undefined;
+
   // Per-section UI state — hooks are called unconditionally at the hub level
   // (Rules of Hooks) so filter/modal state persists when switching sections.
   const overviewState = useOverviewSectionState();
@@ -191,11 +218,12 @@ const HubBody = () => {
             participants={participants}
             setParticipants={setParticipants}
             state={ordersState}
+            linked={linkedMoney}
           />
         );
 
       case "payouts":
-        return <PayoutsSection event={event} orders={orders} onOpenOrders={() => navigate(`/organizer/events/${id}/orders`)} />;
+        return <PayoutsSection event={event} orders={orders} view={payoutView} onOpenOrders={() => navigate(`/organizer/events/${id}/orders`)} />;
 
       case "bib":
         return (

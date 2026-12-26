@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { eventCalculation } from "@/lib/payout-scheduled/calculation";
+import { eventCalculation, payoutPreview } from "@/lib/payout-scheduled/calculation";
 import { completedCycle } from "@/lib/payout-scheduled/workflow";
 import { DEFAULT_FEE_POLICY, systemFeeTotal, type PlatformFeePolicy } from "@/lib/platformFee";
 import type { ScheduledCycle, ScheduledCycleStatus, ScheduledEvent } from "@/lib/payout-scheduled/types";
@@ -80,7 +80,9 @@ export function cycleCalc(event: ScheduledEvent, cycle?: ScheduledCycle) {
   // A locked snapshot is only the truth while it is locked. Once an approval is cancelled
   // (status "returned") the amount to approve is the live figure again, not the old snapshot.
   const locked = cycle?.snapshot && cycle.status !== "returned";
-  return locked ? cycle.snapshot!.calculation : eventCalculation(event, cycle?.window.cutoffAt);
+  if (locked) return cycle.snapshot!.calculation;
+  // Not locked yet: show what approving would lock, including refunds made after the cutoff.
+  return cycle && !cycle.committed && cycle.status !== "open" ? payoutPreview(event, cycle.window.cutoffAt) : eventCalculation(event, cycle?.window.cutoffAt);
 }
 
 export interface ExceptionItem {

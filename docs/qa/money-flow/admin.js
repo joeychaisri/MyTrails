@@ -6,9 +6,9 @@ const J = 'A3 โอนเงินให้ผู้จัด';
   await t('A3-01', 'admin', J, 'เปิดคิวโอน เห็นรอบปัจจุบันและยอดรวม', async p => {
     await p.go(Q);
     await has(p, /Payout Queue/); await has(p, /Mon 25 Jan 2027 · next/); await has(p, /Final · to review/);
-    await has(p, /To pay in this run THB 4,177,930\.00/); await has(p, /Service fees from runners THB 282,425\.00/);
+    await has(p, /To pay in this run THB 4,183,430\.00/); await has(p, /Service fees from runners THB 282,750\.00/);
     await shot(p, 'flow-1-queue');
-    return 'รอบ 25 ม.ค. 2027 ยอดต้องโอน 4,177,930 บาท';
+    return 'รอบ 25 ม.ค. 2027 ยอดต้องโอน 4,183,430 บาท';
   });
   await t('A3-02', 'admin', J, 'เปิดงานหนึ่งงาน ตรวจวิธีคิดยอด', async p => {
     await p.go(ev('doi-inthanon', '2027-01-25'));
@@ -48,28 +48,28 @@ const J = 'A3 โอนเงินให้ผู้จัด';
   });
   await t('A3-06', 'admin', J, 'อนุมัติทีเดียวหลายงาน เฉพาะงานที่ไม่มีปัญหา', async p => {
     await p.go(Q);
-    await p.getByRole('button', { name: 'Approve 5', exact: true }).click(); await p.waitForTimeout(300);
-    await has(p, /Approve 5 payouts/); await confirm(p);
-    await has(p, /5 payouts approved and locked for transfer/);
+    await p.getByRole('button', { name: 'Approve 6', exact: true }).click(); await p.waitForTimeout(300);
+    await has(p, /Approve 6 payouts/); await confirm(p);
+    await has(p, /6 payouts approved and locked for transfer/);
     const row = n => p.getByRole('row', { name: new RegExp(n) });
     expect(/Ready to transfer/.test(await row('Pong Yaeng Trail 2027').innerText()), 'pong yaeng not ready');
     expect(/Awaiting review/.test(await row('Doi Suthep Vertical').innerText()), 'doi suthep should stay in review');
     expect(/Re-approval needed/.test(await row('Suan Phueng Forest Run').innerText()), 'suan phueng should stay');
     expect(/Organizer owes balance/.test(await row('Kanchanaburi').innerText()), 'kanchanaburi should stay');
-    return 'อนุมัติ 5 งาน งานที่บัญชีเปลี่ยน ยอดไม่ตรง และผู้จัดติดลบ ไม่ถูกรวม';
+    return 'อนุมัติ 6 งาน งานที่บัญชีเปลี่ยน ยอดไม่ตรง และผู้จัดติดลบ ไม่ถูกรวม';
   });
   await t('A3-07', 'admin', J, 'ดาวน์โหลดไฟล์ธนาคาร แล้วบันทึกโอนทีเดียวหลายงาน', async p => {
     await p.go(Q);
-    await p.getByRole('button', { name: 'Approve 5', exact: true }).click(); await confirm(p);
+    await p.getByRole('button', { name: 'Approve 6', exact: true }).click(); await confirm(p);
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.getByRole('button', { name: 'Bank file' }).click()]);
     const file = dl.suggestedFilename(); expect(/mytrails-bulk-payout-2027-01-25\.csv/.test(file), 'file name ' + file);
     const csv = require('fs').readFileSync(await dl.path(), 'utf8'); const lines = csv.trim().split('\n').length;
-    expect(lines === 7, 'bank file rows ' + lines);
-    await p.getByRole('button', { name: 'Record transfers' }).click(); await p.waitForTimeout(300); await has(p, /Record 6 transfers/); await confirm(p);
-    await has(p, /6 transfers recorded from the bank upload/);
+    expect(lines === 8, 'bank file rows ' + lines);
+    await p.getByRole('button', { name: 'Record transfers' }).click(); await p.waitForTimeout(300); await has(p, /Record 7 transfers/); await confirm(p);
+    await has(p, /7 transfers recorded from the bank upload/);
     await p.getByRole('button', { name: 'Completed', exact: true }).click(); await p.waitForTimeout(300);
-    expect((await p.getByRole('row', { name: /Paid/ }).count()) >= 6, 'paid rows');
-    return 'ไฟล์ธนาคารมี 6 รายการ บันทึกโอน 6 งานเป็น Paid';
+    expect((await p.getByRole('row', { name: /Paid/ }).count()) >= 7, 'paid rows');
+    return 'ไฟล์ธนาคารมี 7 รายการ บันทึกโอน 7 งานเป็น Paid';
   });
   await t('A3-08', 'admin', J, 'งานที่เคยโอนรอบก่อน: รอบนี้คิดเฉพาะเงินใหม่ และค่าบริการเป็นขั้น 20 บาท', async p => {
     await p.go(ev('pong-yaeng', '2027-01-25'));
@@ -160,8 +160,8 @@ const J = 'A3 โอนเงินให้ผู้จัด';
     await p.getByRole('button', { name: /10 Jan 2027/ }).click(); await p.waitForTimeout(300);
     expect(await p.getByRole('button', { name: /^Approve [1-9]/ }).count() === 0, 'no bulk approve');
     expect(await p.getByRole('button', { name: 'Bank file' }).count() === 0, 'no bank file');
-    await has(p, /Already paid in this run THB 1,826,000\.00/); await has(p, /To pay in this run THB 832,000\.00/);
-    return 'รอบ 10 ม.ค. โอนแล้ว 1,826,000 เหลือค้าง 832,000 จากงานที่ธนาคารตีกลับ';
+    await has(p, /Already paid in this run THB 1,830,800\.00/); await has(p, /To pay in this run THB 832,000\.00/);
+    return 'รอบ 10 ม.ค. โอนแล้ว 1,830,800 เหลือค้าง 832,000 จากงานที่ธนาคารตีกลับ';
   });
 
   const R = `${Q}&view=${encodeURIComponent('/repayments')}`, JR = 'A4 ยอดที่ผู้จัดต้องส่งคืน';

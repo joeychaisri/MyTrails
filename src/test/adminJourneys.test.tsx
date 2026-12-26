@@ -101,7 +101,7 @@ describe("Admin handoff journeys", () => {
   });
 
   it("opens twice-monthly payouts by default and approves + records a payout as one admin", () => {
-    localStorage.removeItem("mytrails-payouts-v2");
+    localStorage.removeItem("mytrails-payouts-v3");
     render(<MemoryRouter initialEntries={["/organizer/admin?page=financials"]}><EventsProvider><AdminDashboard /><LocationProbe /></EventsProvider></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Payout Queue" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Exceptions 4" })).toBeInTheDocument();
