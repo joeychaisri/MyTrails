@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Event, Registration, RunnerInfo, mockEvents } from "@/data/mockData";
-import { ticketWindowState } from "@/lib/eventPhase";
+import { eventPhase, ticketWindowState } from "@/lib/eventPhase";
 import {
   AdminOrganizer,
   CommissionBracket,
@@ -34,7 +34,7 @@ import { useAuth } from "@/contexts/AuthContext";
 // and so on. Still mock (in-memory + localStorage) — no backend.
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY = "mt_store_v11";
+const STORAGE_KEY = "mt_store_v12"; // v12: live sample events moved to 2027 so a runner can register
 
 interface StoreShape {
   events: Event[];
@@ -495,6 +495,8 @@ export const EventsProvider = ({ children }: { children: ReactNode }) => {
       if (!event || !category || !ticket) return { ok: false, reason: "window_closed" };
 
       const now = new Date();
+      // Only a published event that has not finished can take registrations, even from a direct link.
+      if (event.status !== "live" || eventPhase(event, now) === "finished") return { ok: false, reason: "window_closed" };
       if (ticketWindowState(ticket, now) !== "on_sale") return { ok: false, reason: "window_closed" };
 
       const isDuplicate = store.registrations.some(

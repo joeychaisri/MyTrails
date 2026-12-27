@@ -44,8 +44,9 @@ const draft = (tickets: Ticket[]): Omit<Event, "id" | "status"> => ({
   title: "Reg Test Trail",
   titleTh: "เทสลงทะเบียน",
   coverImage: "",
-  date: "2026-12-01",
-  endDate: "2026-12-01",
+  // Far in the future: a finished event refuses registrations, so the fixture must never expire.
+  date: "2099-12-01",
+  endDate: "2099-12-01",
   province: "Chiang Mai",
   organizerId: "org1",
   organizerName: "Trail Events Co.",
@@ -112,6 +113,16 @@ const mustOk = (res: ReturnType<Store["createRegistration"]>): Registration => {
 
 describe("Registration domain — capacity holds, payment, slip verification", () => {
   beforeEach(() => localStorage.clear());
+
+  it("refuses a registration for an event that has finished or is not published", () => {
+    const { result } = renderHook(() => useEventsStore(), { wrapper });
+    let finished!: string, unpublished!: string;
+    act(() => { finished = result.current.submitEvent({ ...draft([ticket()]), date: "2020-01-01", endDate: "2020-01-01" }).id; });
+    act(() => result.current.approveEvent(finished));
+    act(() => { unpublished = result.current.submitEvent(draft([ticket()])).id; });
+    expect(register(result, finished)).toEqual({ ok: false, reason: "window_closed" });
+    expect(register(result, unpublished, { email: "other@example.com" })).toEqual({ ok: false, reason: "window_closed" });
+  });
 
   it("seeds registrations as an empty array", () => {
     const { result } = renderHook(() => useEventsStore(), { wrapper });

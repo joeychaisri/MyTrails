@@ -1,3 +1,4 @@
+import { eventPhase } from "@/lib/eventPhase";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check } from "lucide-react";
@@ -56,6 +57,23 @@ const RegisterFlow = ({ initialStep, initialRegistration }: RegisterFlowProps = 
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4">
         <p className="text-muted-foreground">Event not found.</p>
+        <Button variant="outline" asChild>
+          <Link to="/">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to events
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+
+  // A direct link to an unpublished or finished event must not show the form. A registration
+  // already in progress (steps 2–3) is allowed to finish.
+  if (!registration && (event.status !== "live" || eventPhase(event) === "finished")) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <p className="font-semibold text-foreground">Registration is closed</p>
+        <p className="text-muted-foreground">{event.title} is not open for registration.</p>
         <Button variant="outline" asChild>
           <Link to="/">
             <ArrowLeft className="mr-2 h-4 w-4" />
