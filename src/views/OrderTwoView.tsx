@@ -384,7 +384,7 @@ export default function OrderTwoView({ orders, setOrders, participants }: Props)
       {/* Tab Filters + Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={orderFilter} onValueChange={setOrderFilter}>
-          <TabsList>
+          <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="all">All</TabsTrigger>
             <TabsTrigger value="completed">Completed</TabsTrigger>
             <TabsTrigger value="pending">Pending</TabsTrigger>

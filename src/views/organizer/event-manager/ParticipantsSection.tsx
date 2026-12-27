@@ -33,6 +33,7 @@ import {
   ChevronsUpDown,
 } from "lucide-react";
 import { Participant } from "@/data/mockData";
+import { toast } from "@/hooks/use-toast";
 
 export function useParticipantsSectionState() {
   const [participantFilter, setParticipantFilter] = useState("all");
@@ -139,6 +140,12 @@ const ParticipantsSection = ({ eventId, participants, setParticipants, state, on
 
   const saveEdit = () => {
     if (!editForm) return;
+    const bib = editForm.bibNo.trim();
+    const owner = bib ? participants.find((p) => p.id !== editForm.id && p.bibNo === bib) : undefined;
+    const problem = !editForm.name.trim() ? "Enter the runner's full name."
+      : !/^\S+@\S+\.\S+$/.test(editForm.email.trim()) ? "Enter a valid email address."
+      : owner ? `BIB ${bib} already belongs to ${owner.name}.` : "";
+    if (problem) { toast({ title: "Check the runner's details", description: problem, variant: "destructive" }); return; }
     setParticipants((prev) => prev.map((p) => (p.id === editForm.id ? editForm : p)));
     setEditingParticipant(null);
     setEditForm(null);

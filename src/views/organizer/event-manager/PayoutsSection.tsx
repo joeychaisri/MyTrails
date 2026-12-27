@@ -34,7 +34,7 @@ function RoundCard({ round, open, onToggle, isNext }: { round: ViewRound; open: 
           <p className="text-xs text-muted-foreground">{done ? "Paid on" : "Pays on"}</p>
           <p className="text-lg font-bold leading-tight">{dayMonth(round.payoutDate)}</p>
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold", chip.className)}>{chip.label}</span>
             {isNext && <Badge variant="outline" className="border-primary text-primary">Next payout</Badge>}
@@ -44,7 +44,7 @@ function RoundCard({ round, open, onToggle, isNext }: { round: ViewRound; open: 
             {round.refunds.length > 0 && ` · ${round.refunds.length} refund${round.refunds.length === 1 ? "" : "s"}`}
           </p>
         </div>
-        <div className="text-right">
+        <div className="ml-auto text-right">
           <p className="text-xs text-muted-foreground">{done ? "Transferred" : round.status === "collecting" ? "So far" : "To be transferred"}</p>
           <p className="text-xl font-bold tabular-nums">{baht(round.amount)}</p>
         </div>

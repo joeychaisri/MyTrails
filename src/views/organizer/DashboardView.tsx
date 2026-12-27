@@ -150,10 +150,10 @@ const DashboardView = ({
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Logo />
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <Button onClick={onCreateEvent}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create New Event
+              <Plus className="h-4 w-4 sm:mr-2" />
+              <span className="sr-only sm:not-sr-only">Create New Event</span>
             </Button>
 
             {/* Notification center — derived from the store, mirrored as mock
@@ -267,7 +267,7 @@ const DashboardView = ({
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-2xl font-bold text-foreground">Your Events</h2>
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList>
+              <TabsList className="max-w-full justify-start overflow-x-auto">
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="live">Live</TabsTrigger>
                 <TabsTrigger value="action" className="gap-1.5">

@@ -87,6 +87,11 @@ const AdminUserManagement = ({
 
   const handleCreate = () => {
     if (!form.organizationName || !form.email || !form.password) return;
+    const email = form.email.trim().toLowerCase();
+    // The email is the username, so it must be usable and belong to one account only.
+    const problem = !/^\S+@\S+\.\S+$/.test(email) ? "Enter a valid contact email."
+      : organizers.some((o) => o.email.toLowerCase() === email) ? "An organizer account with this email already exists." : "";
+    if (problem) { toast({ title: "Check the account details", description: problem, variant: "destructive" }); return; }
     onCreateOrganizer({ ...form, status: "active" });
     setForm({ organizationName: "", contactName: "", email: "", phone: "", password: "" });
     setCreateOpen(false);

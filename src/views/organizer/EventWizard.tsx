@@ -141,6 +141,7 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
   const [paymentInfo, setPaymentInfo] = useState<PaymentInfo>(initialScenario?.paymentInfo ?? organizerAccount.paymentInfo);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState<WizardStep>(initialStep ?? 1);
+  const [problems, setProblems] = useState<string[]>([]);
   const [showSuccess, setShowSuccess] = useState(false);
 
   // Publishing timing — when should this event go live once approved?
@@ -300,7 +301,34 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
     },
   });
 
+  // What a reviewer would send the event straight back for. Drafts are never blocked.
+  const submitProblems = (): string[] => {
+    const out: string[] = [];
+    if (!basicInfo.title.trim()) out.push("Event Information: add the English title.");
+    if (!basicInfo.province) out.push("Event Information: choose a province.");
+    if (!basicInfo.date) out.push("Event Information: choose the start date.");
+    if (basicInfo.date && basicInfo.endDate && basicInfo.endDate < basicInfo.date) out.push("Event Information: the end date is before the start date.");
+    categories.forEach((c, i) => {
+      const race = c.name.trim() || `Race ${i + 1}`;
+      if (!c.name.trim()) out.push(`Race Configuration: name race ${i + 1}.`);
+      if (!c.startTime) out.push(`Race Configuration: set a start time for ${race}.`);
+      if (!c.tickets.length) out.push(`Tickets: add at least one price tier for ${race}.`);
+      c.tickets.forEach((t, k) => {
+        const tier = `${race} · ${t.name.trim() || `tier ${k + 1}`}`;
+        if (!t.name.trim()) out.push(`Tickets: name ${tier}.`);
+        if (!(t.price >= 0)) out.push(`Tickets: the price of ${tier} cannot be below ฿0.`);
+        if (!(t.quantity > 0)) out.push(`Tickets: set how many seats ${tier} has.`);
+        if (t.salesStart && t.salesEnd && t.salesEnd < t.salesStart) out.push(`Tickets: sales for ${tier} end before they start.`);
+      });
+    });
+    if (publishMode === "scheduled" && !publishAt) out.push("Publishing: choose the go-live date and time.");
+    return out;
+  };
+
   const handleSubmit = () => {
+    const found = submitProblems();
+    setProblems(found);
+    if (found.length) return;
     if (id && event) {
       // Editing an existing event: update in place, re-enter review, and clear
       // any prior rejection reason so a resubmitted event starts clean.
@@ -1099,6 +1127,12 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
                 </div>
               )}
               {renderStep()}
+              {currentStep === LAST_STEP && problems.length > 0 && (
+                <div role="alert" className="mt-6 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+                  <p className="font-semibold">Complete these before submitting</p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5">{problems.map((x) => <li key={x}>{x}</li>)}</ul>
+                </div>
+              )}
             </div>
           </main>
 

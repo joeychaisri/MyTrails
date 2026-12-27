@@ -390,7 +390,7 @@ function WhyMyTrails() {
   const { t } = useLang();
   return (
     <section id="why" style={{ background: "hsl(var(--mt-bg))", padding: "96px 32px" }}>
-      <div style={{ maxWidth: 1280, margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 80, alignItems: "start" }}>
+      <div className="runner-stack" style={{ maxWidth: 1280, margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 80, alignItems: "start" }}>
         <div>
           <div className="mt-eyebrow" style={{ color: "hsl(var(--mt-brand))", marginBottom: 12 }}>{t("why.eyebrow")}</div>
           <h2 style={{ font: "700 clamp(32px, 4vw, 44px)/1.1 var(--mt-font-sans)", letterSpacing: "-0.02em", color: "hsl(var(--mt-fg))", margin: 0 }}>
@@ -424,7 +424,7 @@ function CTAStrip({ onBrowse }: { onBrowse: () => void }) {
     <section style={{ padding: "32px" }}>
       <div style={{ maxWidth: 1280, margin: "0 auto", borderRadius: 20, overflow: "hidden", background: "var(--mt-gradient-hero)", position: "relative" }}>
         <div style={{ position: "absolute", inset: 0, background: "radial-gradient(circle at 80% 30%, hsl(0 0% 100% / .15) 0%, transparent 50%)" }} />
-        <div style={{ position: "relative", padding: "64px 56px", display: "grid", gridTemplateColumns: "1.5fr auto", gap: 32, alignItems: "center" }}>
+        <div className="runner-stack runner-cta" style={{ position: "relative", padding: "64px 56px", display: "grid", gridTemplateColumns: "1.5fr auto", gap: 32, alignItems: "center" }}>
           <div>
             <h2 style={{ font: "700 clamp(28px, 3.5vw, 40px)/1.1 var(--mt-font-sans)", color: "#fff", letterSpacing: "-0.02em", margin: "0 0 12px" }}>
               {t("cta.heading")}
@@ -457,7 +457,7 @@ function Footer({ onCalendar }: { onCalendar: () => void }) {
   return (
     <footer style={{ background: "hsl(var(--mt-card))", borderTop: "1px solid hsl(var(--mt-border))", padding: "64px 32px 32px" }}>
       <div style={{ maxWidth: 1280, margin: "0 auto" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr 1fr 1fr", gap: 48, marginBottom: 48 }}>
+        <div className="runner-footer-grid" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr 1fr 1fr", gap: 48, marginBottom: 48 }}>
           <div>
             <Logo size="md" />
             <p style={{ font: "400 14px/1.65 var(--mt-font-sans)", color: "hsl(var(--mt-fg-muted))", margin: "20px 0 0", maxWidth: 320 }}>

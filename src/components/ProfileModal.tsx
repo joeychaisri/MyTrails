@@ -22,11 +22,15 @@ interface ProfileModalProps {
 
 const ProfileModal = ({ open, onOpenChange, profile, onSave }: ProfileModalProps) => {
   const [formData, setFormData] = useState(profile);
+  const [error, setError] = useState("");
+  useEffect(() => { if (open) setError(""); }, [open]);
   // Re-sync when the profile changes (e.g. arrives via async hydration).
   useEffect(() => setFormData(profile), [profile]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name.trim()) { setError("Enter the organization name."); return; }
+    if (!/^\S+@\S+\.\S+$/.test(formData.email.trim())) { setError("Enter a valid email address."); return; }
     onSave(formData);
     onOpenChange(false);
   };
@@ -86,6 +90,7 @@ const ProfileModal = ({ open, onOpenChange, profile, onSave }: ProfileModalProps
             </div>
           </div>
 
+          {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
           <div className="flex justify-end gap-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

@@ -336,28 +336,29 @@ const HubBody = () => {
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
         <div className="flex h-16 items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-4">
             <Button variant="ghost" size="sm" onClick={onBack}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Dashboard
+              <ArrowLeft className="h-4 w-4 sm:mr-2" />
+              <span className="sr-only sm:not-sr-only">Back to Dashboard</span>
             </Button>
             <div className="hidden h-6 w-px bg-border sm:block" />
             <div className="hidden sm:block">
               <Logo size="sm" />
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-lg font-semibold text-foreground">{event.title}</h1>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <h1 className="min-w-0 truncate text-base font-semibold text-foreground sm:text-lg">{event.title}</h1>
             <StatusBadge status={event.status} />
             <Button variant="outline" size="sm" onClick={onEditWizard}>
-              <Pencil className="mr-2 h-4 w-4" />
-              Edit event
+              <Pencil className="h-4 w-4 sm:mr-2" />
+              <span className="sr-only sm:not-sr-only">Edit event</span>
             </Button>
           </div>
         </div>
       </header>
 
-      <div className="flex">
+      {/* Column on phones: side by side, the section menu was squeezed to zero width. */}
+      <div className="flex flex-col lg:flex-row">
         {/* Sidebar */}
         <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 border-r border-border bg-card lg:block">
           <nav className="p-4">
@@ -402,7 +403,7 @@ const HubBody = () => {
         </div>
 
         {/* Main Content */}
-        <main className="flex-1 p-6">{renderContent()}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6">{renderContent()}</main>
       </div>
     </div>
   );

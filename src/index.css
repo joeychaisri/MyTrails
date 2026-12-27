@@ -184,5 +184,9 @@
   .runner-nav-inner { padding: 0 16px !important; }
   .runner-nav-login { display: none !important; }
   .runner-hero-inner { padding: 96px 20px 40px !important; }
+  .runner-stack { grid-template-columns: minmax(0, 1fr) !important; gap: 32px !important; }
+  .runner-cta { padding: 40px 24px !important; }
+  .runner-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 32px 24px !important; }
+  .runner-footer-grid > :first-child { grid-column: 1 / -1; }
   .runner-hero-stats { grid-template-columns: repeat(2, 1fr) !important; gap: 20px !important; padding-top: 24px !important; }
 }

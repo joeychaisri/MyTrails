@@ -29,6 +29,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { Participant } from "@/data/mockData";
+import { toast } from "@/hooks/use-toast";
 
 export function useBibSectionState() {
   const [bibSearch, setBibSearch] = useState("");
@@ -102,6 +103,16 @@ const BibSection = ({ participants, setParticipants, state }: BibSectionProps) =
   } = state;
 
         const bibAssigned = participants.filter(p => p.bibNo !== "").length;
+        const bibConflicts = [...participants.reduce((m, p) => (p.bibNo ? m.set(p.bibNo, (m.get(p.bibNo) ?? 0) + 1) : m), new Map<string, number>()).values()].filter((n) => n > 1).length;
+        // One BIB number belongs to one runner; a number already in use is refused.
+        const saveBib = (id: string) => {
+          const bib = editingBibValue.trim();
+          setEditingBibId(null);
+          if (!bib) return;
+          const owner = participants.find((x) => x.id !== id && x.bibNo === bib);
+          if (owner) { toast({ title: `BIB ${bib} is already in use`, description: `It belongs to ${owner.name}. Choose another number.`, variant: "destructive" }); return; }
+          setParticipants((prev) => prev.map((x) => (x.id === id ? { ...x, bibNo: bib } : x)));
+        };
         const bibTba = participants.filter(p => p.bibNo === "").length;
         const bibCategories = useMemo(() => [...new Set(participants.map(p => p.distance))].sort(), [participants]);
         const filteredBib = useMemo(() => participants.filter(p => {
@@ -190,7 +201,7 @@ const BibSection = ({ participants, setParticipants, state }: BibSectionProps) =
               </div>
               <div className="rounded-xl border border-border bg-card p-5 shadow-card">
                 <p className="text-xs text-muted-foreground uppercase tracking-wide">Conflicts</p>
-                <p className="mt-1 text-3xl font-bold text-destructive">0</p>
+                <p className="mt-1 text-3xl font-bold text-destructive">{bibConflicts}</p>
                 <p className="mt-1 text-xs text-muted-foreground">Duplicate BIBs</p>
               </div>
             </div>
@@ -265,15 +276,9 @@ const BibSection = ({ participants, setParticipants, state }: BibSectionProps) =
                               autoFocus
                               value={editingBibValue}
                               onChange={e => setEditingBibValue(e.target.value)}
-                              onBlur={() => {
-                                if (editingBibValue.trim()) setParticipants(prev => prev.map(x => x.id === p.id ? { ...x, bibNo: editingBibValue.trim() } : x));
-                                setEditingBibId(null);
-                              }}
+                              onBlur={() => saveBib(p.id)}
                               onKeyDown={e => {
-                                if (e.key === "Enter") {
-                                  if (editingBibValue.trim()) setParticipants(prev => prev.map(x => x.id === p.id ? { ...x, bibNo: editingBibValue.trim() } : x));
-                                  setEditingBibId(null);
-                                }
+                                if (e.key === "Enter") saveBib(p.id);
                                 if (e.key === "Escape") setEditingBibId(null);
                               }}
                               className="h-7 w-24 font-mono text-sm"

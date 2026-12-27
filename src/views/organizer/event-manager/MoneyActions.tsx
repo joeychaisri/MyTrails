@@ -73,7 +73,7 @@ export function RefundDialog({ order, today, info, onClose, onSubmit }: {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Refund {order.id}</DialogTitle>
           <DialogDescription>{order.buyerName} · {order.category} · paid {shortDate(order.timestamp)}</DialogDescription>
@@ -179,7 +179,7 @@ export function DistanceChangeDialog({ order, today, options, onClose, onSubmit 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Change distance · {order.id}</DialogTitle>
           <DialogDescription>{order.buyerName} · currently {order.category}</DialogDescription>
