@@ -1,4 +1,5 @@
 import type { DistanceChangeCase, Order, OrderLogEntry, RefundCase } from "@/data/mockData";
+import { completedChanges } from "@/lib/runnerPayments";
 
 /**
  * Refund and distance-change cases an organizer opens on an order. Prototype-only:
@@ -34,7 +35,8 @@ export function applyCases(orders: Order[], eventId: string): Order[] {
     if (!c) return o;
     const { log, ...rest } = c;
     let next: Order = { ...o, ...rest, log: [...o.log, ...(log ?? [])] };
-    if (c.distanceChange?.status === "completed") next = { ...next, category: c.distanceChange.to, amount: c.distanceChange.toPrice };
+    const current = completedChanges(c.distanceChange).at(-1);
+    if (current) next = { ...next, category: current.to, amount: current.toPrice };
     if (c.refund && c.refund.status !== "cancelled") next = { ...next, status: c.refund.status === "refunded" ? "refunded" : "pending_refund" };
     return next;
   });

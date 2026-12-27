@@ -2,6 +2,7 @@ import type { Order } from "@/data/mockData";
 import { eventCalculation, payoutPreview } from "@/lib/payout-scheduled/calculation";
 import type { ScheduledCycle, ScheduledEvent, ScheduledTransaction } from "@/lib/payout-scheduled/types";
 import { refundsAwaitingFinance } from "@/lib/linkedEvent";
+import { paymentLabel } from "@/lib/runnerPayments";
 import { roundFor, toDateOnly, type RoundsResult } from "@/lib/payoutRounds";
 import { perHeadForRunner, processingFeeFor, type PlatformFeePolicy } from "@/lib/platformFee";
 
@@ -41,7 +42,7 @@ export function fromDates(result: RoundsResult & { today: string }, policy?: Pla
   const rounds: ViewRound[] = result.rounds.map((r) => { const fees = Math.min(r.amount, feesOf(r)); return {
     payoutDate: r.payoutDate, periodStart: r.periodStart, periodEnd: r.periodEnd,
     salesCount: r.sales.length, salesTotal: r.salesTotal,
-    refunds: r.refunds.map((x) => ({ id: x.id, label: `Refund · order ${x.saleId ?? ""}`, amount: x.amount })),
+    refunds: r.refunds.map((x) => ({ id: x.id, label: paymentLabel(x.id.replace(/-refund$/, "")), amount: x.amount })),
     carriedIn: r.carriedIn, amount: r.amount - fees, fees, carriedOut: r.carriedOut, status: r.status,
     reference: r.status === "transferred" ? `MT-${r.payoutDate.replace(/-/g, "")}` : undefined,
   }; });
@@ -51,7 +52,7 @@ export function fromDates(result: RoundsResult & { today: string }, policy?: Pla
 const baht = (satang: number) => satang / 100;
 const bangkokDate = (isoTime: string) => new Date(Date.parse(isoTime) + 7 * 3600_000).toISOString().slice(0, 10);
 const orderOf = (tx: ScheduledTransaction) => tx.id.split("-refund-")[1] ?? "";
-const refundLine = (tx: ScheduledTransaction): ViewLine => ({ id: tx.id, label: orderOf(tx) ? `Refund · order ${orderOf(tx)}` : "Refunds to runners", amount: baht(tx.amountSatang) });
+const refundLine = (tx: ScheduledTransaction): ViewLine => ({ id: tx.id, label: orderOf(tx) ? paymentLabel(orderOf(tx)) : "Refunds to runners", amount: baht(tx.amountSatang) });
 
 /** Amount a cycle will pay, mirroring how the admin side prepares it. */
 function cycleAmount(event: ScheduledEvent, cycle: ScheduledCycle): number {
@@ -102,13 +103,13 @@ export function fromLedger(event: ScheduledEvent, now: string, orders: Order[]):
   }
   // Refunds you approved that have not been paid to the runner yet: reserved in the round open today.
   const pending = refundsAwaitingFinance(orders);
-  for (const o of pending) roundAt(today).refunds.push({ id: `pending-${o.id}`, label: `Refund · order ${o.id} · being paid by MyTrails`, amount: o.refund!.amount, pending: true });
+  for (const p of pending) roundAt(today).refunds.push({ id: `pending-${p.key}`, label: `${paymentLabel(p.key)} · being paid by MyTrails`, amount: p.amount, pending: true });
   if (!event.closed && !event.eventEnded) roundAt(today);
 
   // What is left for the rounds still to come = the money MyTrails holds today, less what the
   // opened rounds will pay and the refunds already promised. The ledger is the single source,
   // so the organizer's "you owe" figure can never drift from the admin Repayments page.
-  const pendingTotal = pending.reduce((s, o) => s + o.refund!.amount, 0);
+  const pendingTotal = pending.reduce((s, p) => s + p.amount, 0);
   const reserved = rounds.reduce((s, r, i) => s + (cycles[i].committed ? 0 : r.amount + r.fees), 0);
   let free = baht(eventCalculation(event).cashBalanceSatang) - reserved - pendingTotal;
   // A round finance has not locked yet gives way first, exactly as the admin queue does.

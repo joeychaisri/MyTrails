@@ -1,17 +1,14 @@
 import { Link } from "react-router-dom";
-import { ArrowLeft, Mail, MessageCircle, Phone } from "lucide-react";
+import { ArrowLeft, Clock, Facebook, Mail, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/Logo";
+import { DISTANCE_TIERS } from "@/lib/distanceChangePolicy";
 import { REFUND_TIERS } from "@/lib/refundPolicy";
-import { SUPPORT_CONTACT } from "@/lib/supportContact";
+import { EVENT_CONTACTS } from "@/lib/supportContact";
 
 // Refunds and distance changes are handled by people, not by a form (Joey, 27 Dec 2026).
 // Same bilingual layout as PdpaPage.
-const CHANNELS = [
-  { key: "line", label: "LINE", icon: MessageCircle, href: (v: string) => `https://line.me/R/ti/p/${encodeURIComponent(v)}` },
-  { key: "email", label: "Email · อีเมล", icon: Mail, href: (v: string) => `mailto:${v}` },
-  { key: "phone", label: "Phone · โทรศัพท์", icon: Phone, href: (v: string) => `tel:${v.replace(/[^+\d]/g, "")}` },
-] as const;
+const contactLink = "break-all font-medium text-foreground underline underline-offset-4 hover:text-primary";
 
 const Block = ({ title, items }: { title: string; items: [string, string][] }) => (
   <section>
@@ -28,7 +25,6 @@ const Block = ({ title, items }: { title: string; items: [string, string][] }) =
 );
 
 const RefundPolicyPage = () => {
-  const channels = CHANNELS.filter((c) => SUPPORT_CONTACT[c.key]);
   return (
     <div className="min-h-screen bg-background">
       <nav className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
@@ -48,19 +44,19 @@ const RefundPolicyPage = () => {
 
         <section className="rounded-xl border border-border bg-card p-6" aria-labelledby="contact-heading">
           <h2 id="contact-heading" className="text-xl font-bold text-foreground">ติดต่อเรา · Contact us</h2>
-          {channels.length ? (
-            <ul className="mt-4 space-y-3">
-              {channels.map(({ key, label, icon: Icon, href }) => (
-                <li key={key} className="flex items-center gap-3">
-                  <Icon className="h-5 w-5 text-primary" />
-                  <span className="text-sm text-muted-foreground">{label}</span>
-                  <a href={href(SUPPORT_CONTACT[key]!)} className="font-medium text-foreground underline underline-offset-4 hover:text-primary">{SUPPORT_CONTACT[key]}</a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">ช่องทางติดต่อจะใส่ก่อนเปิดใช้จริง · Contact details will be added before launch.</p>
-          )}
+          <div className="mt-4 grid gap-6 sm:grid-cols-2">
+            {EVENT_CONTACTS.map(({ event, email, phone, facebook, hours }) => (
+              <div key={event}>
+                <h3 className="font-semibold text-foreground">{event}</h3>
+                <ul className="mt-3 space-y-3 text-sm">
+                  <li className="flex items-center gap-3"><Mail className="h-5 w-5 shrink-0 text-primary" aria-label="Email" /><a href={`mailto:${email}`} className={contactLink}>{email}</a></li>
+                  <li className="flex items-center gap-3"><Phone className="h-5 w-5 shrink-0 text-primary" aria-label="Phone" /><a href={`tel:+66${phone.replace(/\D/g, "").slice(1)}`} className={contactLink}>{phone}</a></li>
+                  {facebook && <li className="flex items-center gap-3"><Facebook className="h-5 w-5 shrink-0 text-primary" aria-label="Facebook" /><a href={facebook.url} target="_blank" rel="noreferrer" className={contactLink}>{facebook.name}</a></li>}
+                  {hours && <li className="flex items-start gap-3"><Clock className="h-5 w-5 shrink-0 text-primary" aria-label="Hours" /><span className="text-foreground">{hours[0]}<span className="block text-muted-foreground">{hours[1]}</span></span></li>}
+                </ul>
+              </div>
+            ))}
+          </div>
           <p className="mt-4 text-sm text-foreground">เตรียมรหัสสมัคร (MT-XXXXXX) และอีเมลที่ใช้สมัคร</p>
           <p className="text-sm text-muted-foreground">Have your registration code and the email you registered with ready.</p>
         </section>
@@ -79,8 +75,11 @@ const RefundPolicyPage = () => {
 
         <Block title="เปลี่ยนระยะ · Distance changes" items={[
           ["ระยะใหม่ต้องยังมีที่ว่าง", "The new distance must still have places."],
-          ["ถ้าระยะใหม่แพงกว่า เราจะส่งอีเมลแจ้งยอดส่วนต่างและวิธีจ่าย", "If it costs more, we email you the difference and how to pay it."],
-          ["ระยะเปลี่ยนหลังเราได้รับเงินส่วนต่างแล้ว", "Your distance changes after we receive the payment."],
+          ...DISTANCE_TIERS.map(({ fee, downgradeRefund, upgradeAllowed, daysBefore }): [string, string] => [
+            `${daysBefore ? `แจ้งก่อนวันงานอย่างน้อย ${daysBefore} วัน` : "หลังจากนั้น"} ${fee ? `ค่าธรรมเนียม ฿${fee}` : "ไม่มีค่าธรรมเนียม"} ${downgradeRefund ? "ย้ายไประยะที่ถูกกว่าได้คืนส่วนต่าง" : "ย้ายไประยะที่ถูกกว่าไม่คืนส่วนต่าง"}${upgradeAllowed ? "" : " และย้ายไประยะที่แพงกว่าไม่ได้"}`,
+            `${daysBefore ? `Contact us at least ${daysBefore} days before race day` : "After that"}: ${fee ? `฿${fee} fee` : "no fee"}, ${downgradeRefund ? "the price difference is returned for a cheaper distance" : "no money back for a cheaper distance"}${upgradeAllowed ? "" : ", and no move to a more expensive one"}.`,
+          ]),
+          ["ถ้ามียอดต้องจ่าย เราจะส่งอีเมลแจ้งยอดและวิธีจ่าย ระยะเปลี่ยนหลังเราได้รับเงิน", "If there is something to pay, we email you the amount and how to pay it. Your distance changes after we receive the payment."],
         ]} />
 
         <Button variant="outline" asChild><Link to="/registration/lookup">ค้นหาใบสมัคร · Look up my registration</Link></Button>

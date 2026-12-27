@@ -4,6 +4,7 @@ import { validateScheduledState } from "@/lib/payout-scheduled/storage";
 import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
 import type { ScheduledAction, ScheduledDemoState, ScheduledEvent } from "@/lib/payout-scheduled/types";
 import { LINKED_LEDGER_EVENT_ID, missingSales, refundTxId } from "@/lib/linkedEvent";
+import type { RunnerPayment } from "@/lib/runnerPayments";
 import type { PlatformFeePolicy } from "@/lib/platformFee";
 import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
 
@@ -84,11 +85,11 @@ export function applyFeePolicy(ledger: Ledger, fee: PlatformFeePolicy): Ledger {
 }
 
 /** Finance has sent the refund to the runner: the money leaves the event's balance. */
-export function payRunnerRefund(ledger: Ledger, order: Order): Ledger {
+export function payRunnerRefund(ledger: Ledger, payment: RunnerPayment): Ledger {
   return withLinked(ledger, (event) => {
-    const id = refundTxId(order.id);
-    if (!order.refund || event.transactions.some((t) => t.id === id)) return event;
-    return runAction(event, { type: "add-transaction", transaction: { id, kind: "refund", amountSatang: Math.round(order.refund.amount * 100), settledAt: ledger.now } }, ledger.now);
+    const id = refundTxId(payment.key);
+    if (event.transactions.some((t) => t.id === id)) return event;
+    return runAction(event, { type: "add-transaction", transaction: { id, kind: "refund", amountSatang: Math.round(payment.amount * 100), settledAt: ledger.now } }, ledger.now);
   });
 }
 

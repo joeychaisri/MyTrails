@@ -1,3 +1,4 @@
+import { paymentsToRunners, type RunnerPayment } from "@/lib/runnerPayments";
 import { bankName, refundBasis } from "@/views/organizer/event-manager/MoneyActions";
 import { useMemo, useState, useEffect } from "react";
 import { AlertTriangle, ArrowRight, Banknote, CalendarDays, CheckCircle2, CircleDot, Clock3, Download, FileText, Landmark, Lock, Users } from "lucide-react";
@@ -520,18 +521,18 @@ export function RepaymentsPage({ events, go, now, onAction }: { events: Schedule
 // Refunds an organizer approved for the linked event. The organizer approves and sends the
 // link, the runner confirms, then finance sends the money and records it here. Recording it
 // takes the amount out of that event's balance, so its next payout is smaller.
-export function RunnerRefundsPage({ orders, onPay, go }: { orders: Order[]; onPay: (order: Order) => void; go: Go }) {
-  const cases = orders.filter(o => o.refund && o.refund.status !== "cancelled");
-  const toPay = cases.filter(o => o.refund!.status === "approved");
-  const paid = cases.filter(o => o.refund!.status === "refunded");
+export function RunnerRefundsPage({ orders, onPay, go }: { orders: Order[]; onPay: (payment: RunnerPayment) => void; go: Go }) {
+  const cases = paymentsToRunners(orders);
+  const toPay = cases.filter(p => p.status === "approved");
+  const paid = cases.filter(p => p.status === "refunded");
   const thb = (n: number) => money(Math.round(n * 100));
-  const sum = (xs: Order[]) => thb(xs.reduce((s, o) => s + o.refund!.amount, 0));
-  const row = (o: Order, action?: React.ReactNode) => <tr key={o.id} className="border-b border-border align-top">
-    <td className="px-4 py-3"><p className="font-semibold">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.id} · {o.category} · paid {date(o.timestamp.slice(0, 10))}</p><p className="mt-1 text-xs">Pay to {bankName(o.refund!.payTo.bank)} {o.refund!.payTo.accountNumber} · {o.refund!.payTo.accountName}</p></td>
-    <td className="px-4 py-3 text-xs"><p>{o.refund!.reason}</p><p className="text-muted-foreground">{o.refund!.afterPayout ? "Ticket money already transferred to the organizer" : "Ticket money still held by MyTrails"}</p></td>
-    <td className="px-4 py-3 text-right tabular-nums"><p className="font-semibold">{thb(o.refund!.amount)}</p><p className="text-xs text-muted-foreground">{refundBasis(o.refund!, thb(o.amount), thb)}</p></td>
+  const sum = (xs: RunnerPayment[]) => thb(xs.reduce((s, p) => s + p.amount, 0));
+  const row = (p: RunnerPayment, action?: React.ReactNode) => { const o = p.order, d = p.change; return <tr key={p.key} className="border-b border-border align-top">
+    <td className="px-4 py-3"><p className="font-semibold">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.id} · {o.category} · paid {date(o.timestamp.slice(0, 10))}</p><p className="mt-1 text-xs">Pay to {bankName(p.payTo.bank)} {p.payTo.accountNumber} · {p.payTo.accountName}</p></td>
+    <td className="px-4 py-3 text-xs"><p>{d ? `Distance change ${d.from} → ${d.to}` : o.refund!.reason}</p><p className="text-muted-foreground">{p.afterPayout ? "Ticket money already transferred to the organizer" : "Ticket money still held by MyTrails"}</p></td>
+    <td className="px-4 py-3 text-right tabular-nums"><p className="font-semibold">{thb(p.amount)}</p><p className="text-xs text-muted-foreground">{d ? `${thb(-d.difference)} difference${d.fee ? `, less ${thb(d.fee)} fee` : ""}` : refundBasis(o.refund!, thb(o.amount), thb)}</p></td>
     <td className="px-4 py-3 text-right">{action}</td>
-  </tr>;
+  </tr>; };
   const table = (rows: React.ReactNode) => <table className="w-full min-w-[720px] text-sm">
     <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><th className="px-4 py-3 font-medium">Runner</th><th className="px-4 py-3 font-medium">Approved by organizer</th><th className="px-4 py-3 text-right font-medium">Refund</th><th className="px-4 py-3" /></tr></thead>
     <tbody>{rows}</tbody></table>;
@@ -543,10 +544,10 @@ export function RunnerRefundsPage({ orders, onPay, go }: { orders: Order[]; onPa
 
     <Card><CardHeader><CardTitle>Refunds to pay</CardTitle><p className="text-sm text-muted-foreground">Doi Inthanon Trail Challenge · Trail Events Co. The runner contacted us and the organizer approved the amount. Transfer it to the runner's account, then record it. <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => go(`/event/${LINKED_LEDGER_EVENT_ID}`)}>Open this event's payout</button></p></CardHeader>
       <CardContent className="overflow-x-auto p-0">
-        {toPay.length ? table(toPay.map(o => row(o, <Button size="sm" onClick={() => onPay(o)}>Record refund paid</Button>))) : <p className="flex items-center gap-2 p-6 text-sm"><CheckCircle2 className="h-4 w-4 text-success" />No refund is waiting to be paid.</p>}
+        {toPay.length ? table(toPay.map(p => row(p, <Button size="sm" onClick={() => onPay(p)}>Record refund paid</Button>))) : <p className="flex items-center gap-2 p-6 text-sm"><CheckCircle2 className="h-4 w-4 text-success" />No refund is waiting to be paid.</p>}
       </CardContent></Card>
 
-    {paid.length > 0 && <Card><CardHeader><CardTitle className="text-base">Paid</CardTitle></CardHeader><CardContent className="overflow-x-auto p-0">{table(paid.map(o => row(o, <span className="text-xs font-semibold text-success">Refunded</span>)))}</CardContent></Card>}
+    {paid.length > 0 && <Card><CardHeader><CardTitle className="text-base">Paid</CardTitle></CardHeader><CardContent className="overflow-x-auto p-0">{table(paid.map(p => row(p, <span className="text-xs font-semibold text-success">Refunded</span>)))}</CardContent></Card>}
 
     <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">Only the event linked to the organizer sample appears here; the other events in the queue are stand-alone samples. </p>
   </div>;

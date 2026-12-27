@@ -101,16 +101,16 @@ const row = async p => (await p.getByRole('row', { name: /Doi Inthanon Trail Cha
   });
 
   J = 'X4 เปลี่ยนระยะ: ส่วนต่างที่นักวิ่งจ่ายเข้าบัญชีกลาง';
-  await t('X4-01', 'ผู้จัด → แอดมิน', J, 'นักวิ่งจ่ายส่วนต่าง 1,200: ยอดเข้ารอบถัดไปของทั้งสองฝั่ง', async p => {
+  await t('X4-01', 'ผู้จัด → แอดมิน', J, 'นักวิ่งจ่ายส่วนต่าง 1,200 บวกค่าธรรมเนียม 250: ยอดเข้ารอบถัดไปของทั้งสองฝั่ง', async p => {
     await p.go(O); await openOrder(p, 'ORD-004'); await p.getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(400);
     await p.locator('#new-distance').click(); await p.getByRole('option', { name: /100K/ }).first().click(); await p.waitForTimeout(300);
     await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
     await p.getByRole('button', { name: 'Record payment received' }).click(); await p.waitForTimeout(400);
-    await p.go(P); await has(p, /6 registrations So far ฿11,800/);
+    await p.go(P); await has(p, /6 registrations So far ฿12,050/);
     await adm(p, CY); await has(p, /Payout to organizer this round THB 5,500\.00/); await has(p, /6 transactions after cutoff roll into the next cycle/);
     await approve(p); await transfer(p); await p.getByRole('button', { name: /Demo: open the 10 Feb 2027 round/ }).click(); await confirm(p);
-    await has(p, /Payout to organizer this round THB 11,800\.00/);
-    return 'รอบ 25 ม.ค. ไม่เปลี่ยน · รอบ 10 ก.พ. เป็น 11,800 ทั้งสองฝั่ง';
+    await has(p, /Payout to organizer this round THB 12,050\.00/);
+    return 'รอบ 25 ม.ค. ไม่เปลี่ยน · รอบ 10 ก.พ. เป็น 12,050 ทั้งสองฝั่ง';
   });
 
   J = 'X5 คืนเงินเกินยอดที่ถืออยู่: ผู้จัดต้องส่งเงินคืน';

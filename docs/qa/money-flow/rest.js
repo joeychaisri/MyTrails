@@ -201,13 +201,13 @@ const dialog = p => p.getByRole('dialog');
   await t('O4-13', 'organizer', J, 'เปอร์เซ็นต์เปลี่ยนตามวันที่นักวิ่งติดต่อมา ไม่ใช่วันที่กดอนุมัติ', async p => {
     await p.go('/organizer/events/1/orders'); await refund(p, 'ORD-001');
     await has(p, /Policy refund is 70% until 13 Feb 2027/); await has(p, /Refund 70% ฿1,750/);
-    await p.locator('#refund-contacted').fill('2026-10-26'); await p.waitForTimeout(200); await has(p, /100% until 26 Oct 2026/); await has(p, /Runner gets back ฿2,250/);
-    await p.locator('#refund-contacted').fill('2026-10-27'); await p.waitForTimeout(200); await has(p, /Runner gets back ฿1,750/);
+    await p.locator('#contacted-on').fill('2026-10-26'); await p.waitForTimeout(200); await has(p, /100% until 26 Oct 2026/); await has(p, /Runner gets back ฿2,250/);
+    await p.locator('#contacted-on').fill('2026-10-27'); await p.waitForTimeout(200); await has(p, /Runner gets back ฿1,750/);
     return 'งาน 1 พ.ค. 2027: แจ้ง 26 ต.ค. ได้ 2,250 · แจ้ง 27 ต.ค. ได้ 1,750';
   });
   await t('O4-14', 'organizer', J, 'วันที่ติดต่อเป็นวันในอนาคต หรือเว้นว่าง อนุมัติไม่ได้', async p => {
     await p.go(ORD); await refund(p, 'ORD-001'); await fillPayTo(p); const ok = p.getByRole('button', { name: 'Approve refund' });
-    for (const v of ['2027-06-30', '']) { await p.locator('#refund-contacted').fill(v); await ok.click(); await p.waitForTimeout(200); await has(p, /It cannot be in the future/); expect(await dialog(p).count() === 1, 'closed'); }
+    for (const v of ['2027-06-30', '']) { await p.locator('#contacted-on').fill(v); await ok.click(); await p.waitForTimeout(200); await has(p, /It cannot be in the future/); expect(await dialog(p).count() === 1, 'closed'); }
     return 'ขึ้นข้อความให้กรอกวันที่ และหน้าต่างไม่ปิด';
   });
   await t('O4-11', 'organizer', J, 'ปิดหน้าแล้วเปิดใหม่ คำขอยังอยู่', async p => {
@@ -220,7 +220,7 @@ const dialog = p => p.getByRole('dialog');
   J = 'O5 เปลี่ยนระยะ';
   const distance = async (p, id, to) => { await openOrder(p, id); await p.getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(400); if (to) { await p.locator('#new-distance').click(); await p.getByRole('option', { name: to }).first().click(); await p.waitForTimeout(300); } };
   await t('O5-01', 'organizer', J, 'เปลี่ยนไประยะที่แพงกว่า: เห็นอีเมลที่จะส่ง ระยะยังไม่เปลี่ยนจนกว่าจะบันทึกรับเงิน', async p => {
-    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await has(p, /Runner pays the difference ฿1,200/);
+    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await has(p, /No administrative fee until 24 Feb 2027/); await has(p, /Runner pays ฿1,200/);
     const mail = await p.getByTestId('distance-email').innerText(); expect(/To prasert@email\.com/.test(mail) && /Pay ฿1,200 to move to 100K Ultra/.test(mail) && /reply to this email with the slip/.test(mail), mail);
     await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
     await has(p, /Email sent · waiting for payment/); await has(p, /runner stays on 50K Trail until paid/); await hasNot(p, /mytrails\.run/);
@@ -245,13 +245,34 @@ const dialog = p => p.getByRole('dialog');
     await openOrder(p, 'ORD-004'); expect(await p.getByRole('button', { name: 'Change distance', exact: true }).isEnabled(), 'can retry');
     return 'ยังเป็น 50K Trail และกด Change distance ใหม่ได้';
   });
-  await t('O5-04', 'organizer', J, 'เปลี่ยนไประยะที่ถูกกว่า: เปลี่ยนทันที ไม่คืนส่วนต่าง', async p => {
-    await p.go(ORD); await distance(p, 'ORD-002', /50K/);
-    await has(p, /New distance costs less −฿1,200/); await has(p, /nothing is refunded here/);
-    await p.getByRole('button', { name: 'Change distance', exact: true }).last().click(); await p.waitForTimeout(500);
+  await t('O5-04', 'organizer', J, 'เปลี่ยนไประยะที่ถูกกว่า: เปลี่ยนทันที คืนส่วนต่างผ่านคิวการเงิน และหักจากรอบโอน', async p => {
+    await p.go(PAY); const before = +(await p.txt()).match(/Next payout ฿([\d,]+)/)[1].replace(',', '');
+    await p.go(ORD); await distance(p, 'ORD-002', /50K/); await has(p, /Price difference −฿1,200/); await has(p, /Runner gets back ฿1,200/);
+    const go = p.getByRole('dialog').getByRole('button', { name: 'Change distance', exact: true });
+    await go.click(); await has(p, /Choose the runner's bank/); await fillPayTo(p); await go.click(); await p.waitForTimeout(500);
     expect(/50K Trail/.test(await p.getByRole('row', { name: /ORD-002/ }).first().innerText()), 'category should be 50K');
-    await has(p, /฿1,200 cheaper, nothing refunded/);
-    return 'ออเดอร์เป็น 50K Trail ไม่มีเงินคืน';
+    await has(p, /Distance changed · waiting for MyTrails to pay/); await has(p, /runner gets back ฿1,200/);
+    await openOrder(p, 'ORD-002'); expect(await p.getByRole('button', { name: 'Change distance', exact: true }).isDisabled(), 'no second change while finance has not paid'); await p.keyboard.press('Escape');
+    await p.go(PAY); await has(p, /Distance change refund · order ORD-002 −฿1,200/); const after = +(await p.txt()).match(/Next payout ฿([\d,]+)/)[1].replace(',', ''); expect(before - after === 1200, before + ' → ' + after);
+    await p.go(ORD); await p.getByRole('button', { name: 'Demo: finance pays the runner' }).click(); await p.waitForTimeout(300); expect(!/waiting for MyTrails to pay/.test(await p.txt()), 'still waiting');
+    return `คืน 1,200 รอบโอน ${before} → ${after}`;
+  });
+  await t('O5-08', 'organizer', J, 'ค่าธรรมเนียมตามวันที่ติดต่อ: งาน 1 พ.ค. แจ้ง ต.ค. ฟรี แจ้ง ม.ค. คิด 250 และอีเมลแจ้งยอดรวม', async p => {
+    await p.go('/organizer/events/1/orders'); await distance(p, 'ORD-004', /100K/);
+    await has(p, /Administrative fee ฿250 until 13 Feb 2027/); await has(p, /Runner pays ฿1,450/); const mail = await p.getByTestId('distance-email').innerText(); expect(/Pay ฿1,450/.test(mail) && /฿1,200 price difference \+ ฿250 administrative fee/.test(mail), mail);
+    await p.locator('#contacted-on').fill('2026-10-26'); await p.waitForTimeout(200); await has(p, /Runner pays ฿1,200/);
+    await p.locator('#contacted-on').fill('2027-12-01'); await p.getByRole('button', { name: /Send payment email/ }).click().catch(() => {}); await p.waitForTimeout(200); expect(await dialog(p).count() === 1, 'future date accepted');
+    return 'ย้าย 50K → 100K: 1,450 (รวมค่าธรรมเนียม 250) หรือ 1,200 ถ้าแจ้งในช่วงแรก';
+  });
+  await t('O5-09', 'organizer', J, 'ย้ายไปถูกกว่าแล้วย้ายกลับ: ยอดรอบโอนยังถูก และยกเลิกครั้งที่สองแล้วระยะไม่ย้อน', async p => {
+    const next = async () => +(await p.txt()).match(/Next payout ฿([\d,]+)/)[1].replace(',', '');
+    await p.go(PAY); const before = await next();
+    await p.go(ORD); await distance(p, 'ORD-002', /50K/); await fillPayTo(p); await p.getByRole('dialog').getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Demo: finance pays the runner' }).click(); await p.waitForTimeout(300);
+    await distance(p, 'ORD-002', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(400); await p.locator('li', { hasText: 'Distance · ORD-002' }).getByRole('button', { name: 'Cancel' }).click(); await p.waitForTimeout(300);
+    await p.go(ORD); expect(/50K Trail/.test(await p.getByRole('row', { name: /ORD-002/ }).first().innerText()), 'must stay 50K after a reload'); await p.go(PAY); const down = await next();
+    await p.go(ORD); await distance(p, 'ORD-002', /100K/); const pay = +(await p.txt()).match(/Runner pays ฿([\d,]+)/)[1].replace(',', ''); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Record payment received' }).click(); await p.waitForTimeout(300);
+    await p.go(PAY); const back = await next(); expect(before - down === 1200 && back - down === pay, [before, down, back, pay].join(' '));
+    return [before, down, back].join(' → ');
   });
   await t('O5-05', 'organizer', J, 'ระหว่างรอจ่ายส่วนต่าง ขอเปลี่ยนซ้ำไม่ได้', async p => {
     await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);

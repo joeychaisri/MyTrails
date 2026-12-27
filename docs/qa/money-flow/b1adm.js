@@ -161,12 +161,16 @@ const row = async p => (await p.getByRole('row', { name: /Doi Inthanon Trail Cha
     if (stillReady) obs('ยอดใหม่ 3,000 ตรงกันทั้งสองฝั่งหลังแอดมินจ่ายคืน แต่ระหว่างที่นักวิ่งยืนยันแล้วและแอดมินยังไม่จ่ายคืน ปุ่ม Record confirmed transfer ของรอบที่อนุมัติไว้ยังกดได้ แอดมินจึงโอน 5,500 เต็มได้ทั้งที่มีคืนเงินรออยู่ 13,100');
     return 'ยอดที่ล็อก 5,500 ถูกยกเลิก ยอดใหม่ 3,000 ทั้งสองฝั่ง';
   });
-  await t('X7-04', 'ผู้จัด → แอดมิน', J, 'เปลี่ยนไประยะที่ถูกกว่า: ไม่มีเงินเข้าออกในบัญชีกลาง', async p => {
-    await p.go(O); await distance(p, 'ORD-011', /50K/); await p.getByRole('dialog').getByRole('button', { name: /Change|Confirm|Move/ }).last().click(); await p.waitForTimeout(500);
+  await t('X7-04', 'ผู้จัด → แอดมิน', J, 'เปลี่ยนไประยะที่ถูกกว่า: การเงินคืนส่วนต่างหักค่าธรรมเนียม และยอดลดเท่ากันทั้งสองฝั่ง', async p => {
+    await p.go(O); await distance(p, 'ORD-011', /50K/); const m = (await p.txt()).match(/Runner gets back ฿([\d,]+)/); expect(m, 'nothing to return'); const back = +m[1].replace(',', '');
+    await fillPayTo(p); await p.getByRole('dialog').getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(500);
     expect(/50K Trail/.test(await p.getByRole('row', { name: /ORD-011/ }).first().innerText()), 'distance not changed');
-    await p.go(P); await has(p, /5 registrations So far ฿10,600/);
-    await adm(p, CY); await has(p, /5 transactions after cutoff roll into the next cycle/);
-    return 'ระยะเปลี่ยนเป็น 50K ยอดรอบ 10 ก.พ. ยัง 10,600 ทั้งสองฝั่ง';
+    const left = (10600 - back).toLocaleString('en-US'); await p.go(P); expect((await p.txt()).includes('So far ฿' + left), 'expected ' + left);
+    await adm(p, CY); expect(await approveBtn(p).isDisabled(), 'the round must wait for the runner payment');
+    await adm(p, RF); await has(p, /Distance change .* → 50K Trail/); await has(p, /difference, less THB 250\.00 fee/); await shot(p, 'x-admin-distance-refund');
+    await p.getByRole('button', { name: 'Record refund paid' }).click(); await p.waitForTimeout(500); await has(p, /stays registered on the new distance/);
+    await org(p, P); expect((await p.txt()).includes('So far ฿' + left), 'after paying expected ' + left); await p.go(O); expect(/50K Trail/.test(await p.getByRole('row', { name: /ORD-011/ }).first().innerText()) && !/Refunded/.test(await p.getByRole('row', { name: /ORD-011/ }).first().innerText()), 'order must stay paid on 50K');
+    return `คืนนักวิ่ง ${back} รอบ 10 ก.พ. เหลือ ${left} ทั้งก่อนและหลังการเงินจ่าย`;
   });
   await t('X7-05', 'ผู้จัด → แอดมิน', J, 'ลิงก์จ่ายส่วนต่างหมดอายุ: ไม่มีเงินเข้าบัญชีกลาง', async p => {
     await p.go(O); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);

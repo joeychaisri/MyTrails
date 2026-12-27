@@ -12,6 +12,7 @@
  * Pure helpers only — the ledger itself is stored by views/admin/payouts/ledgerStore.
  */
 import type { Order } from "@/data/mockData";
+import { changePayments, originalTicket, paymentsToRunners } from "@/lib/runnerPayments";
 import type { ScheduledEvent, ScheduledTransaction } from "@/lib/payout-scheduled/types";
 
 export const LINKED_ORGANIZER_EVENT_ID = "1";
@@ -30,8 +31,8 @@ export const collectedByPlatform = (o: Order) => throughPlatform(o) && (COLLECTE
 
 const iso = (timestamp: string) => `${timestamp.replace(" ", "T")}+07:00`;
 export const saleTxId = (orderId: string) => `${LINKED_LEDGER_EVENT_ID}-sale-${orderId}`;
-export const upgradeTxId = (orderId: string) => `${LINKED_LEDGER_EVENT_ID}-upgrade-${orderId}`;
-export const refundTxId = (orderId: string) => `${LINKED_LEDGER_EVENT_ID}-refund-${orderId}`;
+export const upgradeTxId = (key: string) => `${LINKED_LEDGER_EVENT_ID}-upgrade-${key}`;
+export const refundTxId = (key: string) => `${LINKED_LEDGER_EVENT_ID}-refund-${key}`;
 
 /**
  * The sale lines the ledger should hold for these orders. Sample orders keep their own date;
@@ -41,14 +42,13 @@ export function saleTransactionsFor(orders: Order[], now: string): ScheduledTran
   const out: ScheduledTransaction[] = [];
   for (const o of orders) {
     if (!collectedByPlatform(o)) continue;
-    const change = o.distanceChange?.status === "completed" ? o.distanceChange : undefined;
     out.push({
       id: saleTxId(o.id), kind: "sale", registrationId: o.id,
-      amountSatang: Math.round((change ? change.fromPrice : o.amount) * 100),
+      amountSatang: Math.round(originalTicket(o) * 100),
       settledAt: o.registrationId ? now : new Date(iso(o.timestamp)).toISOString(),
       ...(o.fees ? { feesSatang: { system: Math.round(o.fees.system * 100), processing: Math.round(o.fees.processing * 100) } } : {}),
     });
-    if (change && change.difference > 0) out.push({ id: upgradeTxId(o.id), kind: "sale", registrationId: o.id, amountSatang: Math.round(change.difference * 100), settledAt: now, feesSatang: { system: 0, processing: 0 } });
+    for (const c of changePayments(o)) out.push({ id: upgradeTxId(c.key), kind: "sale", registrationId: o.id, amountSatang: Math.round(c.amount * 100), settledAt: now, feesSatang: { system: 0, processing: 0 } });
   }
   return out;
 }
@@ -59,5 +59,5 @@ export const missingSales = (event: ScheduledEvent, orders: Order[], now: string
   return saleTransactionsFor(orders, now).filter((t) => !have.has(t.id));
 };
 
-/** Runner refunds the organizer approved that finance has not paid yet. */
-export const refundsAwaitingFinance = (orders: Order[]) => orders.filter((o) => o.refund?.status === "approved");
+/** Money the organizer approved for runners that finance has not paid yet. */
+export const refundsAwaitingFinance = (orders: Order[]) => paymentsToRunners(orders).filter((p) => p.status === "approved");

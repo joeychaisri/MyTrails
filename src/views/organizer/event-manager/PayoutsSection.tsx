@@ -7,6 +7,7 @@ import type { Event, Order } from "@/data/mockData";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { payoutDaysLabel } from "@/lib/platformFee";
 import { baht, dayMonth, shortDate } from "./payoutModel";
+import { refundsAwaitingFinance } from "@/lib/linkedEvent";
 import type { PayoutView, ViewRound, ViewStatus } from "./payoutView";
 
 // Organizer → Event Manager → Payouts.
@@ -82,7 +83,7 @@ const PayoutsSection = ({ event, orders, view, onOpenOrders }: { event: Event; o
   const { rounds, next, owed, totalTransferred, today } = view;
   const [openRound, setOpenRound] = useState<string | undefined>(next?.payoutDate);
   const account = view.account ?? organizers.find((o) => o.id === event.organizerId)?.payoutAccount;
-  const pendingRefunds = orders.filter((o) => o.refund?.status === "approved");
+  const pendingRefunds = refundsAwaitingFinance(orders);
   const upcoming = rounds.filter((r) => r.status !== "transferred");
   const past = rounds.filter((r) => r.status === "transferred").reverse();
 

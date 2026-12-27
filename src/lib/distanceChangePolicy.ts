@@ -1,3 +1,5 @@
+import { LAST_DAY_BEFORE_RACE, shiftDays } from "./refundPolicy";
+
 export const CATEGORY_PRICES: Record<string, number> = {
   "100K Ultra": 3000,
   "50K Trail": 1800,
@@ -118,4 +120,33 @@ export function calculateDistanceChange(
       periodLabel,
     };
   }
+}
+
+/** The same four periods for any event, counted back from race day like REFUND_TIERS. The last one has no end. */
+export const DISTANCE_TIERS = DISTANCE_CHANGE_POLICY.map(({ fee, downgradeRefund, upgradeAllowed }, i) => ({
+  fee, downgradeRefund, upgradeAllowed, daysBefore: LAST_DAY_BEFORE_RACE[i] as number | undefined,
+}));
+
+export interface EventDistanceChange {
+  allowed: boolean;
+  /** toPrice − fromPrice. */
+  difference: number;
+  fee: number;
+  /** Cheaper distance: does the runner get the difference back in this period? */
+  returnsDifference: boolean;
+  /** Positive: the runner pays this. Negative: the runner gets this back. */
+  net: number;
+  /** Last date (YYYY-MM-DD) these terms apply; null in the last period. */
+  until: string | null;
+}
+
+/** `contactedOn` is the day the runner contacted us, YYYY-MM-DD. */
+export function eventDistanceChange(fromPrice: number, toPrice: number, eventDate: string, contactedOn: string): EventDistanceChange {
+  const tier = DISTANCE_TIERS.find((t) => t.daysBefore === undefined || contactedOn <= shiftDays(eventDate, -t.daysBefore))!;
+  const difference = toPrice - fromPrice;
+  return {
+    allowed: difference <= 0 || tier.upgradeAllowed, difference, fee: tier.fee, returnsDifference: tier.downgradeRefund,
+    net: (difference > 0 || tier.downgradeRefund ? difference : 0) + tier.fee,
+    until: tier.daysBefore === undefined ? null : shiftDays(eventDate, -tier.daysBefore),
+  };
 }

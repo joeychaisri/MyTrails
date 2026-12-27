@@ -217,13 +217,14 @@ expect(/Refund in progress/.test(mid) && st(end) === 'Refunded', st(mid) + ' the
   });
   await t('R5-03', 'นักวิ่ง', J, 'หน้าคืนเงินและเปลี่ยนระยะ: ไปถึงได้จากทุกจุด และไม่มีปุ่มให้ทำเอง', async p => {
     const ok = async w => { await p.waitForTimeout(500); expect(/refund-policy/.test(p.url()), w + ' → ' + p.url()); await has(p, /สองเรื่องนี้ทำผ่านเว็บไม่ได้/); expect(await p.evaluate(() => scrollY) === 0, w + ' opens scrolled down'); };
-    await p.go('/'); await p.getByRole('link', { name: /Refund Policy/i }).click(); await ok('home footer'); await has(p, /แจ้งก่อนวันงานอย่างน้อย 187 วัน คืน 100% ของค่าสมัคร หักค่าดำเนินการ ฿250/); await has(p, /อย่างน้อย 77 วัน คืน 70%/); await has(p, /อย่างน้อย 16 วัน คืน 50%/); await shot(p, 'r-refund-policy', { fullPage: true });
+    await p.go('/'); await p.getByRole('link', { name: /Refund Policy/i }).click(); await ok('home footer'); await has(p, /แจ้งก่อนวันงานอย่างน้อย 187 วัน คืน 100% ของค่าสมัคร หักค่าดำเนินการ ฿250/); await has(p, /อย่างน้อย 77 วัน คืน 70%/); await has(p, /อย่างน้อย 16 วัน คืน 50%/); await has(p, /อย่างน้อย 77 วัน ค่าธรรมเนียม ฿250 ย้ายไประยะที่ถูกกว่าได้คืนส่วนต่าง/); await has(p, /หลังจากนั้น ค่าธรรมเนียม ฿500 ย้ายไประยะที่ถูกกว่าไม่คืนส่วนต่าง และย้ายไประยะที่แพงกว่าไม่ได้/); await shot(p, 'r-refund-policy', { fullPage: true });
     expect(await p.getByRole('button', { name: /refund|คืนเงิน|change/i }).count() === 0, 'self-service button on the page');
     await p.go('/'); await p.getByRole('link', { name: /^Contact/i }).click(); await ok('contact');
     await p.go(PYT); await p.getByRole('link', { name: 'นโยบายคืนเงิน' }).click(); await ok('pong yaeng form');
     await fill(p); await next(p); await payCard(p); const c = await code(p); await p.getByRole('link', { name: 'See how to contact us' }).click(); await ok('confirmation'); await lookup(p, c); await p.getByRole('link', { name: 'See how to contact us' }).click(); await ok('lookup');
-    if (/Contact details will be added before launch/.test(await p.txt())) obs('หน้านี้ไปถึงได้จาก 5 จุด แต่ยังไม่มีช่องทางติดต่อจริง รอ Joey ให้ LINE อีเมล หรือเบอร์โทร');
-    return 'ไปถึงจาก 5 จุด';
+    const hrefs = await p.locator('main a[href]').evaluateAll(a => a.map(x => x.getAttribute('href')));
+    for (const h of ['mailto:info@pyt.run', 'mailto:info@cm6.run', 'tel:+66646591793', 'https://www.facebook.com/PYT.run']) expect(hrefs.includes(h), 'missing ' + h);
+    return 'ไปถึงจาก 5 จุด และเห็นช่องทางของโป่งแยงกับ CM6';
   });
   await done(__dirname + '/cases/b2.json');
 })();

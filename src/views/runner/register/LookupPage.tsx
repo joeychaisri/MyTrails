@@ -13,6 +13,7 @@ import { getSupabase } from "@/lib/supabaseClient";
 import { rpcLookupRegistration } from "@/lib/supabaseAdapter";
 import FeeSummary from "./FeeSummary";
 import ContactNote from "./ContactNote";
+import { completedChanges } from "@/lib/runnerPayments";
 
 // Runner-facing copy + badge style per registration status (same badge pattern
 // as components/StatusBadge, which is EventStatus-only so not reused directly).
@@ -49,10 +50,14 @@ const LookupPage = () => {
     : undefined;
   const registration = localMatch ?? (dataSource === "supabase" ? remoteHit?.registration : undefined);
   const event = registration ? getEvent(registration.eventId) : undefined;
-  const category = event?.categories.find((c) => c.id === registration?.categoryId);
-  const ticket = category?.tickets.find((t) => t.id === registration?.ticketId);
+  const cases = registration ? loadCases(registration.eventId)[registration.code] : undefined;
+  const bought = event?.categories.find((c) => c.id === registration?.categoryId);
+  // The organizer may have moved the runner to another distance since checkout.
+  const movedTo = completedChanges(cases?.distanceChange).at(-1)?.to;
+  const category = (movedTo && event?.categories.find((c) => c.name === movedTo)) || bought;
+  const ticket = bought?.tickets.find((t) => t.id === registration?.ticketId);
   // An approved refund that finance has not paid yet is kept with the organizer's order cases.
-  const refundCase = registration?.status === "confirmed" ? loadCases(registration.eventId)[registration.code]?.refund : undefined;
+  const refundCase = registration?.status === "confirmed" ? cases?.refund : undefined;
   const refunding = refundCase?.status === "approved";
   const status = registration
     ? refunding ? { label: "Refund in progress", className: "bg-warning text-warning-foreground" } : STATUS_COPY[registration.status]

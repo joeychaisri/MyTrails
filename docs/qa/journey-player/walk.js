@@ -62,7 +62,7 @@ const openPayment = async () => { await p.getByRole('button', { name: /Trail Eve
     await step(R, 'หน้าสมัครเปิดพร้อมระยะ ข้อมูลที่กรอกแล้ว และยอดรวม'); for (const [k, v] of Object.entries({ dob: '1990-05-05', idNumber: '1100', confirmEmail: 'anan@example.com', emergencyName: 'Mali', emergencyPhone: '0898765432' })) await p.locator('#reg-' + k).fill(v); await opt(0, /Male/); await opt(1, /A|O/); await p.locator('#reg-pdpa').click();
     await step(R, 'กรอกส่วนที่เหลือ', b('Continue to payment'), { wait: 800 }); await payCard(); await step(R, 'จ่ายเงิน', p.getByRole('button', { name: /^Pay ฿/ }), { wait: 2500 }); await step(R, 'ได้รหัสยืนยัน');
   });
-  await journey('r6', R, 'ขอคืนเงินหรือเปลี่ยนระยะ', 'รู้ว่าต้องติดต่อที่ไหนและเตรียมอะไร', { status: 'partial', missing: ['ช่องทางติดต่อจริง (LINE อีเมล หรือเบอร์โทร) รอใส่'] }, async () => {
+  await journey('r6', R, 'ขอคืนเงินหรือเปลี่ยนระยะ', 'รู้ว่าต้องติดต่อที่ไหนและเตรียมอะไร', {}, async () => {
     const c = await register(); await p.go('/registration/lookup'); await p.locator('#lookup-email').fill('anan@example.com'); await p.locator('#lookup-code').fill(c); await b('Look up').click(); await wait(600);
     await step(R, 'หน้าใบสมัครบอกว่าทำผ่านเว็บไม่ได้ กดดูวิธีติดต่อ', p.getByRole('link', { name: 'See how to contact us' }), { wait: 700 }); await step(R, 'ช่องทางติดต่อและสิ่งที่ต้องเตรียม', p.getByRole('heading', { name: /Contact us/ }), { click: false }); await step(R, 'เงื่อนไขคืนเงินและเปลี่ยนระยะ', p.getByRole('heading', { name: /Distance changes/ }), { click: false });
   });
@@ -85,7 +85,7 @@ const openPayment = async () => { await p.getByRole('button', { name: /Trail Eve
     await go(O, ORD); await step(O, 'นักวิ่งติดต่อมาแล้ว เปิดออเดอร์', row(/ORD-001/)); await step(O, 'กด Refund', b('Refund')); await step(O, 'เลือกยอดคืนตามนโยบาย เต็มจำนวน หรือกำหนดเอง', p.getByText(/^Policy · \d+%$/).first(), { click: false }); await fillPayTo(p); await step(O, 'กรอกบัญชีที่นักวิ่งแจ้ง ระบบบอกว่าเงินหักจากรอบไหน', b('Approve refund')); await step(O, 'รอแอดมินจ่าย ยกเลิกได้จนกว่าจะจ่าย');
   });
   await journey('o6', O, 'เปลี่ยนระยะให้นักวิ่ง', 'เก็บส่วนต่างแล้วระยะเปลี่ยน', {}, async () => {
-    await go(O, ORD); await step(O, 'นักวิ่งติดต่อมาแล้ว เปิดออเดอร์', row(/ORD-004/)); await step(O, 'กด Change distance', b('Change distance')); await p.locator('#new-distance').click(); await p.getByRole('option', { name: /100K/ }).first().click(); await wait(); await step(O, 'เห็นส่วนต่างและอีเมลที่จะส่ง กดส่ง', b('Send payment email')); await step(O, 'นักวิ่งโอนและส่งสลิปกลับมา กดบันทึกรับเงิน', b('Record payment received')); await step(O, 'ระยะและยอดในออเดอร์เปลี่ยน');
+    await go(O, ORD); await step(O, 'นักวิ่งติดต่อมาแล้ว เปิดออเดอร์', row(/ORD-004/)); await step(O, 'กด Change distance', b('Change distance')); await p.locator('#new-distance').click(); await p.getByRole('option', { name: /100K/ }).first().click(); await wait(); await step(O, 'เห็นส่วนต่าง ค่าธรรมเนียม และอีเมลที่จะส่ง กดส่ง', b('Send payment email')); await step(O, 'นักวิ่งโอนและส่งสลิปกลับมา กดบันทึกรับเงิน', b('Record payment received')); await step(O, 'ระยะและยอดในออเดอร์เปลี่ยน');
   });
   await journey('o7', O, 'ดูเงินที่จะได้รับ', 'รู้ว่าได้เท่าไร วันไหน', {}, async () => {
     await go(O, PAY); await step(O, 'ยอดรอบถัดไป ยอดที่โอนแล้ว และบัญชีรับเงิน'); await step(O, 'เปิดรอบที่กำลังเก็บยอด', p.getByRole('button', { name: /Pays on 10 Feb/ })); await step(O, 'เปิดรอบที่โอนแล้ว', p.getByRole('button', { name: /Paid on 10 Jan/ })); await step(O, 'เห็นยอดขาย ยอดโอน และเลขอ้างอิงธนาคาร');

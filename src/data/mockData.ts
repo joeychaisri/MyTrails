@@ -192,8 +192,17 @@ export interface DistanceChangeCase {
   /** toPrice − fromPrice. Positive = runner pays more. */
   difference: number;
   createdAt: string;
+  /** Administrative fee for the period the runner contacted us in. */
+  fee?: number;
+  /** Positive: the runner pays this. Negative: the runner gets this back. Older saved cases have none. */
+  net?: number;
+  contactedOn?: string;
   /** Date given to the runner in the payment email. */
   payBy?: string;
+  /** Set when the runner gets money back; finance pays it like any refund. */
+  refund?: Pick<RefundCase, 'payTo' | 'afterPayout' | 'deductFromRound'> & { status: 'approved' | 'refunded' };
+  /** Changes already completed on this order before this one, oldest first. */
+  earlier?: DistanceChangeCase[];
 }
 
 // Lifecycle of a runner registration (order + participant in one record).

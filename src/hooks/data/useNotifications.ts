@@ -1,3 +1,4 @@
+import { changeNet } from "@/lib/runnerPayments";
 import { useMemo } from "react";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { applyCases } from "@/lib/moneyCases";
@@ -144,10 +145,10 @@ export function useNotifications(organizerId: string | null): Notification[] {
           const d = o.distanceChange;
           if (d && (d.status === "awaiting_payment" || d.status === "completed"))
             list.push({
-              id: `evt-${e.id}-distance-${o.id}-${d.status}`,
+              id: `evt-${e.id}-distance-${o.id}-${d.status}${d.refund ? `-${d.refund.status}` : ""}`,
               kind: "distance_update",
-              title: d.status === "completed" ? "Distance changed" : "Waiting for the runner to pay the difference",
-              body: `${o.buyerName} · ${d.from} → ${d.to}${d.difference > 0 ? ` · ${baht(d.difference)}` : ""} · "${e.title}".`,
+              title: d.refund?.status === "approved" ? "Distance changed — MyTrails is paying the runner back" : d.status === "completed" ? "Distance changed" : "Waiting for the runner to pay for the distance change",
+              body: `${o.buyerName} · ${d.from} → ${d.to}${changeNet(d) ? ` · ${baht(Math.abs(changeNet(d)))}` : ""} · "${e.title}".`,
               eventId: e.id,
               at: d.createdAt.slice(0, 10),
             });

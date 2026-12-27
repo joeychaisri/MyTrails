@@ -188,7 +188,7 @@ const dlg = p => p.getByRole('dialog').last();
   await t('O3-05', 'ผู้จัด', J, 'แจ้งเตือนเปลี่ยนระยะ: รอจ่ายส่วนต่าง แล้วเป็นเปลี่ยนสำเร็จ', async p => {
     await p.go(ORD); await openOrder(p, 'ORD-004'); await p.getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(400);
     await p.locator('#new-distance').click(); await p.getByRole('option', { name: /100K/ }).first().click(); await p.waitForTimeout(300); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
-    await p.go('/organizer/dashboard'); await p.getByRole('button', { name: 'Notifications' }).click(); await p.waitForTimeout(400); await has(p, /Waiting for the runner to pay the difference/); await p.keyboard.press('Escape');
+    await p.go('/organizer/dashboard'); await p.getByRole('button', { name: 'Notifications' }).click(); await p.waitForTimeout(400); await has(p, /Waiting for the runner to pay for the distance change/); await p.keyboard.press('Escape');
     await p.go(ORD); await p.getByRole('button', { name: 'Record payment received' }).click(); await p.waitForTimeout(400);
     await p.go('/organizer/dashboard'); await p.getByRole('button', { name: 'Notifications' }).click(); await p.waitForTimeout(400); await has(p, /Distance changed/);
     return 'มีแจ้งเตือนทั้งสองขั้น';

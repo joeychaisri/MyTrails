@@ -14,22 +14,62 @@ import { useEventsStore } from "@/contexts/EventsContext";
 import { runnerCharge } from "@/lib/platformFee";
 import { nextPayoutAfter, roundFor, saleAlreadyTransferred } from "@/lib/payoutRounds";
 import { banks } from "@/components/PaymentModal";
-import { CATEGORY_PRICES } from "@/lib/distanceChangePolicy";
+import { CATEGORY_PRICES, eventDistanceChange } from "@/lib/distanceChangePolicy";
+import { changeNet, completedChanges } from "@/lib/runnerPayments";
 import { eventRefund } from "@/lib/refundPolicy";
-import { baht, dayMonth, orderDate, shortDate } from "./payoutModel";
+import { baht, dayMonth, orderDate, paidThroughPlatform, shortDate } from "./payoutModel";
 
 /**
  * The two money actions an organizer runs on an order. Both start outside the website: the
  * runner contacts us (Joey, 27 Dec 2026 — this replaces the runner links from the 25 Dec meeting).
  *   Refund          — approve the amount, enter the runner's bank account, finance pays it.
- *   Change distance — kept apart from editing runner details; the runner is emailed how to pay
- *                     the difference and the distance switches when that payment is recorded.
+ *   Change distance — kept apart from editing runner details; priced by the
+ *                     distance-change policy. The runner is emailed what to pay and the distance switches
+ *                     when that payment is recorded; money due back goes to finance like a refund.
  */
 
 /** Sample account. The real receiving account and who records the payment are still to be confirmed. */
 const MYTRAILS_ACCOUNT = "MyTrails, KBank ···0001";
 export const bankName = (value: string) => banks.find((b) => b.value === value)?.label ?? value;
 const stamp = (today: string) => `${today}T09:00:00`;
+
+type PayTo = RefundCase["payTo"];
+const payToProblem = (p: PayTo): string =>
+  !p.bank ? "Choose the runner's bank."
+    : !/^\d{10,15}$/.test(p.accountNumber.replace(/[\s-]/g, "")) ? "Enter the runner's account number: 10 to 15 digits, dashes allowed."
+    : !p.accountName.trim() ? "Enter the account name." : "";
+const contactProblem = (contactedOn: string, today: string): string =>
+  !contactedOn || contactedOn > today ? "Enter the day the runner contacted you. It cannot be in the future." : "";
+
+function BankFields({ value, onChange }: { value: PayTo; onChange: (payTo: PayTo) => void }) {
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-border p-4">
+      <legend className="px-1 text-sm font-medium">Runner's bank account</legend>
+      <p className="text-xs text-muted-foreground">Ask the runner for this when they contact you. MyTrails transfers the refund to this account.</p>
+      <div className="space-y-2">
+        <Label htmlFor="refund-bank">Bank</Label>
+        <Select value={value.bank} onValueChange={(bank) => onChange({ ...value, bank })}>
+          <SelectTrigger id="refund-bank" className="bg-background"><SelectValue placeholder="Select bank" /></SelectTrigger>
+          <SelectContent className="bg-popover">{banks.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2"><Label htmlFor="refund-account">Account number</Label><Input id="refund-account" placeholder="xxx-x-xxxxx-x" value={value.accountNumber} onChange={(e) => onChange({ ...value, accountNumber: e.target.value })} /></div>
+        <div className="space-y-2"><Label htmlFor="refund-name">Account name</Label><Input id="refund-name" value={value.accountName} onChange={(e) => onChange({ ...value, accountName: e.target.value })} /></div>
+      </div>
+    </fieldset>
+  );
+}
+
+function ContactDate({ value, today, onChange, note }: { value: string; today: string; onChange: (date: string) => void; note: string }) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="contacted-on">Runner contacted you on</Label>
+      <Input id="contacted-on" type="date" max={today} value={value} onChange={(e) => onChange(e.target.value)} className="max-w-[200px]" />
+      <p className="text-xs text-muted-foreground">{note}</p>
+    </div>
+  );
+}
 
 /* ───────────────────────────── Refund ───────────────────────────── */
 
@@ -75,10 +115,7 @@ export function RefundDialog({ order, eventDate, today, info, onClose, onSubmit 
     setChoice(REFUND_REASONS.find((r) => r.id === id)!.choice);
   };
   const submit = () => {
-    const problem = !contactedOn || contactedOn > today ? "Enter the day the runner contacted you. It cannot be in the future."
-      : !payTo.bank ? "Choose the runner's bank."
-      : !/^\d{10,15}$/.test(payTo.accountNumber.replace(/[\s-]/g, "")) ? "Enter the runner's account number: 10 to 15 digits, dashes allowed."
-      : !payTo.accountName.trim() ? "Enter the account name." : "";
+    const problem = contactProblem(contactedOn, today) || payToProblem(payTo);
     setError(problem);
     if (problem) return;
     onSubmit(order, {
@@ -97,13 +134,8 @@ export function RefundDialog({ order, eventDate, today, info, onClose, onSubmit 
         </DialogHeader>
 
         <div className="space-y-5 text-sm">
-          <div className="space-y-2">
-            <Label htmlFor="refund-contacted">Runner contacted you on</Label>
-            <Input id="refund-contacted" type="date" max={today} value={contactedOn} onChange={(e) => setContactedOn(e.target.value)} className="max-w-[200px]" />
-            <p className="text-xs text-muted-foreground">
-              {policy.until ? `Policy refund is ${policy.percent}% until ${shortDate(policy.until)}.` : "The refund period for this event has ended. Choose Full or Custom to make an exception."}
-            </p>
-          </div>
+          <ContactDate value={contactedOn} today={today} onChange={setContactedOn}
+            note={policy.until ? `Policy refund is ${policy.percent}% until ${shortDate(policy.until)}.` : "The refund period for this event has ended. Choose Full or Custom to make an exception."} />
 
           <div className="space-y-2">
             <Label htmlFor="refund-reason">Reason</Label>
@@ -150,21 +182,7 @@ export function RefundDialog({ order, eventDate, today, info, onClose, onSubmit 
             </p>
           </div>
 
-          <fieldset className="space-y-3 rounded-lg border border-border p-4">
-            <legend className="px-1 text-sm font-medium">Runner's bank account</legend>
-            <p className="text-xs text-muted-foreground">Ask the runner for this when they contact you. MyTrails transfers the refund to this account.</p>
-            <div className="space-y-2">
-              <Label htmlFor="refund-bank">Bank</Label>
-              <Select value={payTo.bank} onValueChange={(bank) => setPayTo({ ...payTo, bank })}>
-                <SelectTrigger id="refund-bank" className="bg-background"><SelectValue placeholder="Select bank" /></SelectTrigger>
-                <SelectContent className="bg-popover">{banks.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2"><Label htmlFor="refund-account">Account number</Label><Input id="refund-account" placeholder="xxx-x-xxxxx-x" value={payTo.accountNumber} onChange={(e) => setPayTo({ ...payTo, accountNumber: e.target.value })} /></div>
-              <div className="space-y-2"><Label htmlFor="refund-name">Account name</Label><Input id="refund-name" value={payTo.accountName} onChange={(e) => setPayTo({ ...payTo, accountName: e.target.value })} /></div>
-            </div>
-          </fieldset>
+          <BankFields value={payTo} onChange={setPayTo} />
 
           <div className="space-y-2">
             <Label htmlFor="refund-note">Note for your team (optional)</Label>
@@ -199,21 +217,40 @@ export function distanceOptions(event: Event | undefined, orders: Order[]): Dist
   return [...fromEvent, ...fromOrders];
 }
 
-export function DistanceChangeDialog({ order, today, options, onClose, onSubmit }: {
-  order: Order | null; today: string; options: DistanceOption[]; onClose: () => void; onSubmit: (order: Order, change: DistanceChangeCase) => void;
+export function DistanceChangeDialog({ order, eventDate, today, info, options, onClose, onSubmit }: {
+  order: Order | null; eventDate: string; today: string; info: MoneyInfo; options: DistanceOption[]; onClose: () => void; onSubmit: (order: Order, change: DistanceChangeCase) => void;
 }) {
   const choices = useMemo(() => options.filter((o) => o.name !== order?.category), [options, order?.category]);
   const [to, setTo] = useState<string>(choices[0]?.name ?? "");
+  const [contactedOn, setContactedOn] = useState(today);
+  const [payTo, setPayTo] = useState<PayTo>({ bank: "", accountNumber: "", accountName: order?.buyerName ?? "" });
+  const [error, setError] = useState("");
   if (!order) return null;
   const target = choices.find((o) => o.name === to);
-  const difference = target ? target.price - order.amount : 0;
+  const terms = eventDistanceChange(order.amount, target?.price ?? order.amount, eventDate, contactedOn || today);
+  const { difference, fee, net } = terms;
+  // Cash, VIP and sponsor orders: their money never came through MyTrails, so it cannot collect or return any.
+  const outside = !paidThroughPlatform(order);
+  const pays = !outside && net > 0, getsBack = !outside && net < 0;
   const full = target?.spotsLeft === 0;
+  const blocked = !target || full || !terms.allowed;
   const payBy = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 3); return d.toISOString().slice(0, 10); })();
-  const submit = () => target && onSubmit(order, {
-    status: difference > 0 ? "awaiting_payment" : "completed",
-    from: order.category, to: target.name, fromPrice: order.amount, toPrice: target.price, difference, createdAt: stamp(today),
-    ...(difference > 0 ? { payBy } : {}),
-  });
+  const breakdown = [difference > 0 && `${baht(difference)} price difference`, fee > 0 && `${baht(fee)} administrative fee`].filter(Boolean).join(" + ");
+  const submit = () => {
+    if (!target) return;
+    const problem = contactProblem(contactedOn, today) || (getsBack ? payToProblem(payTo) : "");
+    setError(problem);
+    if (problem) return;
+    const old = order.distanceChange, earlier = completedChanges(old).map(({ earlier: _, ...change }) => change);
+    onSubmit(order, {
+      status: pays ? "awaiting_payment" : "completed",
+      from: order.category, to: target.name, fromPrice: order.amount, toPrice: target.price, difference, createdAt: stamp(today),
+      fee: outside ? 0 : fee, net: outside ? 0 : net, contactedOn,
+      ...(pays ? { payBy } : {}),
+      ...(getsBack ? { refund: { status: "approved", payTo, afterPayout: info.afterPayout, deductFromRound: info.deductRound } } : {}),
+      ...(earlier.length ? { earlier } : {}),
+    });
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -224,6 +261,9 @@ export function DistanceChangeDialog({ order, today, options, onClose, onSubmit 
         </DialogHeader>
 
         <div className="space-y-5 text-sm">
+          <ContactDate value={contactedOn} today={today} onChange={setContactedOn}
+            note={`${fee ? `Administrative fee ${baht(fee)}` : "No administrative fee"}${terms.until ? ` until ${shortDate(terms.until)}` : ""}. ${terms.returnsDifference ? "A cheaper distance returns the price difference." : "A cheaper distance does not return the price difference."}`} />
+
           <div className="space-y-2">
             <Label htmlFor="new-distance">New distance</Label>
             <Select value={to} onValueChange={setTo}>
@@ -242,41 +282,51 @@ export function DistanceChangeDialog({ order, today, options, onClose, onSubmit 
             <dl className="space-y-2 rounded-lg bg-muted/50 p-4">
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">From {order.category}</dt><dd className="font-medium tabular-nums">{baht(order.amount)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">To {target.name}</dt><dd className="font-medium tabular-nums">{baht(target.price)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Price difference</dt><dd className="font-medium tabular-nums">{difference < 0 ? (terms.returnsDifference ? `−${baht(-difference)}` : `${baht(-difference)} not returned`) : baht(difference)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Administrative fee</dt><dd className="font-medium tabular-nums">{baht(fee)}</dd></div>
               <div className="flex justify-between gap-4 border-t border-border pt-2">
-                <dt className="font-medium">{difference > 0 ? "Runner pays the difference" : difference < 0 ? "New distance costs less" : "Same price"}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{difference > 0 ? baht(difference) : difference < 0 ? `−${baht(-difference)}` : baht(0)}</dd>
+                <dt className="font-medium">{net < 0 ? "Runner gets back" : "Runner pays"}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{baht(Math.abs(net))}</dd>
               </div>
             </dl>
           )}
 
-          {target && difference > 0 && (
+          {target && !terms.allowed && <p role="alert" className="font-medium text-destructive">Moving to a more expensive distance is closed for this event.</p>}
+          {full && <p className="text-xs text-destructive">This distance is full.</p>}
+
+          {!blocked && pays && (
             <div className="rounded-lg border border-border p-3">
               <p className="font-medium">The distance changes after the runner pays</p>
               <p className="mt-1 text-xs text-muted-foreground">Until the payment is recorded the runner stays on {order.category}. We send this email:</p>
               <div className="mt-3 rounded-lg bg-muted/50 p-3 text-xs leading-relaxed" data-testid="distance-email">
                 <p className="text-muted-foreground">To {order.buyerEmail}</p>
-                <p className="mt-1 font-semibold">Pay {baht(difference)} to move to {target.name}</p>
-                <p className="mt-2">Hi {order.buyerName}, you asked to move from {order.category} to {target.name}. Please transfer {baht(difference)} to {MYTRAILS_ACCOUNT} by {shortDate(payBy)}, then reply to this email with the slip. Your place stays on {order.category} until we receive it.</p>
+                <p className="mt-1 font-semibold">Pay {baht(net)} to move to {target.name}</p>
+                <p className="mt-2">Hi {order.buyerName}, you asked to move from {order.category} to {target.name}. The total is {baht(net)} ({breakdown}{difference < 0 && terms.returnsDifference ? `, less the ${baht(-difference)} price difference` : ""}). Please transfer it to {MYTRAILS_ACCOUNT} by {shortDate(payBy)}, then reply to this email with the slip. Your place stays on {order.category} until we receive it.</p>
               </div>
             </div>
           )}
-          {target && difference <= 0 && (
+          {!blocked && getsBack && <>
+            <div className={cn("rounded-lg border p-3", info.afterPayout ? "border-warning/50 bg-warning/10" : "border-border")}>
+              <p className="font-medium">The distance changes right away</p>
+              <p className="mt-1 text-xs text-muted-foreground">MyTrails transfers {baht(-net)} to the runner. It comes out of your {dayMonth(info.deductRound)} payout.</p>
+            </div>
+            <BankFields value={payTo} onChange={setPayTo} />
+          </>}
+          {!blocked && !pays && !getsBack && (
             <div className="rounded-lg border border-border p-3">
               <p className="font-medium">The distance changes right away</p>
-              <p className="mt-1 text-xs text-muted-foreground">No payment is needed.{difference < 0 ? ` Returning the ${baht(-difference)} difference to the runner is not decided yet, so nothing is refunded here.` : ""}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{outside && net !== 0 ? `This order was not paid through MyTrails. ${net > 0 ? `Collect ${baht(net)} from` : `Return ${baht(-net)} to`} the runner yourself.` : "No payment is needed."}</p>
             </div>
           )}
-          {full && <p className="text-xs text-destructive">This distance is full.</p>}
 
-          <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-            Not decided yet: whether service fees are charged again on the difference. This prototype charges none. The BIB number is reassigned in BIB Assignment after the change.
-          </p>
+          <p className="text-xs text-muted-foreground">The BIB number is reassigned in BIB Assignment after the change.</p>
+          {error && <p role="alert" className="font-medium text-destructive">{error}</p>}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={!target || full}>
-            {difference > 0 ? <><Mail className="mr-2 h-4 w-4" />Send payment email</> : <><ArrowRightLeft className="mr-2 h-4 w-4" />Change distance</>}
+          <Button onClick={submit} disabled={blocked}>
+            {pays ? <><Mail className="mr-2 h-4 w-4" />Send payment email</> : <><ArrowRightLeft className="mr-2 h-4 w-4" />Change distance</>}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -301,12 +351,13 @@ function Chip({ label, tone }: { label: string; tone: string }) {
   return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", tone)}>{label}</span>;
 }
 
-export function MoneyCasesPanel({ orders, onRefundStatus, onDistanceStatus, financePaysInAdmin = false }: {
+export function MoneyCasesPanel({ orders, onRefundStatus, onDistanceStatus, onDistanceRefundPaid, financePaysInAdmin = false }: {
   orders: Order[];
   /** Linked event: the refund is paid from the admin payout queue, not simulated here. */
   financePaysInAdmin?: boolean;
   onRefundStatus: (order: Order, status: RefundCaseStatus) => void;
   onDistanceStatus: (order: Order, status: DistanceChangeStatus) => void;
+  onDistanceRefundPaid: (order: Order) => void;
 }) {
   const { toast } = useToast();
   const refunds = orders.filter((o) => o.refund);
@@ -342,19 +393,23 @@ export function MoneyCasesPanel({ orders, onRefundStatus, onDistanceStatus, fina
           );
         })}
         {changes.map((o) => {
-          const d = o.distanceChange!, [label, tone] = distanceChip[d.status];
+          const d = o.distanceChange!, net = changeNet(d), [label, tone] = d.refund?.status === "approved" ? ["Distance changed · waiting for MyTrails to pay", "bg-warning/10 text-warning"] : distanceChip[d.status];
           return (
             <li key={`d-${o.id}`} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-sm">
               <div className="min-w-0 space-y-1.5">
                 <p className="flex flex-wrap items-center gap-2 font-medium"><ArrowRightLeft className="h-3.5 w-3.5 text-muted-foreground" />Distance · {o.id} · {o.buyerName}<Chip label={label} tone={tone} /></p>
-                <p className="flex flex-wrap items-center gap-1.5 text-muted-foreground">{d.from}<ArrowRight className="h-3.5 w-3.5" />{d.to} · {d.difference > 0 ? `runner pays ${baht(d.difference)}` : d.difference < 0 ? `${baht(-d.difference)} cheaper, nothing refunded` : "same price"}</p>
+                <p className="flex flex-wrap items-center gap-1.5 text-muted-foreground">{d.from}<ArrowRight className="h-3.5 w-3.5" />{d.to} · {net > 0 ? `runner pays ${baht(net)}` : net < 0 ? `runner gets back ${baht(-net)}` : "no payment"}{d.fee ? ` (includes ${baht(d.fee)} fee)` : ""}</p>
                 {d.status === "awaiting_payment" && <p className="text-xs text-muted-foreground">Emailed {o.buyerEmail} · runner stays on {d.from} until paid{d.payBy ? ` · pay by ${shortDate(d.payBy)}` : ""}</p>}
+                {d.refund && <p className="text-xs text-muted-foreground">Pay to {bankName(d.refund.payTo.bank)} {d.refund.payTo.accountNumber} · {d.refund.payTo.accountName}{d.refund.deductFromRound ? ` · deducted from the ${dayMonth(d.refund.deductFromRound)} payout` : ""}</p>}
                 {d.status === "completed" && <p className="text-xs text-muted-foreground">Reassign the BIB number in BIB Assignment.</p>}
               </div>
               <div className="flex flex-wrap gap-2">
+                {d.refund?.status === "approved" && (financePaysInAdmin
+                  ? <p className="max-w-[220px] text-right text-xs text-muted-foreground">In the MyTrails finance queue under Runner Refunds.</p>
+                  : <Button size="sm" variant="outline" onClick={() => onDistanceRefundPaid(o)}>Demo: finance pays the runner</Button>)}
                 {d.status === "awaiting_payment" && <>
                   <Button size="sm" onClick={() => onDistanceStatus(o, "completed")}>Record payment received</Button>
-                  <Button size="sm" variant="outline" onClick={() => toast({ title: "Email sent again", description: `Payment details for ${baht(d.difference)} went to ${o.buyerEmail}.` })}>Resend email</Button>
+                  <Button size="sm" variant="outline" onClick={() => toast({ title: "Email sent again", description: `Payment details for ${baht(net)} went to ${o.buyerEmail}.` })}>Resend email</Button>
                   <Button size="sm" variant="ghost" onClick={() => onDistanceStatus(o, "cancelled")}>Cancel</Button>
                 </>}
               </div>
