@@ -48,7 +48,7 @@ import PaymentModal from "@/components/PaymentModal";
 import { Event, Category, Ticket, PaymentInfo } from "@/data/mockData";
 import { useEvent } from "@/hooks/data/useEvents";
 import { useEventsStore } from "@/contexts/EventsContext";
-import { estimateEventFees, payoutDaysLabel } from "@/lib/platformFee";
+import { estimateEventFees, payoutDaysLabel, policyForEvent } from "@/lib/platformFee";
 import { useOrganizerProfile } from "@/hooks/data/useOrganizerProfile";
 import { useToast } from "@/hooks/use-toast";
 
@@ -262,7 +262,8 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
 
   // Assemble the event payload from the wizard's form state.
   // Commission estimate shown to the organizer on the Review step (2 parts).
-  const feePolicy = store.settings.fee;
+  // If the admin set a fee for this event only, the organizer sees that fee, not the platform default.
+  const feePolicy = policyForEvent(store.settings.fee, event?.feeTiersOverride);
   const feeEstimate = estimateEventFees(
     categories.flatMap((c) => c.tickets.map((t) => ({ price: t.price, quantity: t.quantity }))),
     feePolicy

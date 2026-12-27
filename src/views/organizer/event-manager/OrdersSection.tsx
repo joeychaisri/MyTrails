@@ -245,7 +245,8 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
         const uniqueTicketTypes = useMemo(() => [...new Set(orders.map((o) => o.ticketType))].sort(), [orders]);
 
         const filteredOrders = useMemo(() => {
-        const now = new Date();
+        // "Today" is the sample day the rest of the event uses, not the visitor's clock.
+        const now = new Date(`${today}T23:59:59`);
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const startOf7Days = new Date(startOfToday); startOf7Days.setDate(startOf7Days.getDate() - 6);
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -260,11 +261,11 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
           const orderDate = new Date(o.timestamp.replace(" ", "T"));
           let matchesDate = true;
           if (orderDateFilter === "today") {
-            matchesDate = orderDate >= startOfToday;
+            matchesDate = orderDate >= startOfToday && orderDate <= now;
           } else if (orderDateFilter === "7days") {
-            matchesDate = orderDate >= startOf7Days;
+            matchesDate = orderDate >= startOf7Days && orderDate <= now;
           } else if (orderDateFilter === "month") {
-            matchesDate = orderDate >= startOfMonth;
+            matchesDate = orderDate >= startOfMonth && orderDate <= now;
           } else if (orderDateFilter === "custom" && orderCustomRange?.from) {
             const from = new Date(orderCustomRange.from.getFullYear(), orderCustomRange.from.getMonth(), orderCustomRange.from.getDate());
             const to = orderCustomRange.to
@@ -277,7 +278,7 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
           const matchesTicket = orderTicketFilter === "all" || o.ticketType === orderTicketFilter;
           return matchesFilter && matchesSearch && matchesDate && matchesPayment && matchesCategory && matchesTicket;
         });
-        }, [orders, orderFilter, orderSearch, orderDateFilter, orderCustomRange, orderPaymentFilter, orderCategoryFilter, orderTicketFilter]);
+        }, [orders, orderFilter, orderSearch, orderDateFilter, orderCustomRange, orderPaymentFilter, orderCategoryFilter, orderTicketFilter, today]);
 
         const allFilteredSelected = filteredOrders.length > 0 && filteredOrders.every((o) => selectedOrderIds.has(o.id));
         const someFilteredSelected = filteredOrders.some((o) => selectedOrderIds.has(o.id));

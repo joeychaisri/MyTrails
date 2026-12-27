@@ -175,6 +175,10 @@ const AdminEventReview = ({ initialRejectOpen = false }: AdminEventReviewProps) 
     const first = parseFloat(firstTierInput), rest = parseFloat(restTierInput);
     const base = sortedTiers(settings.fee.tiers);
     if (isNaN(first) && isNaN(rest)) return;
+    if (first < 0 || rest < 0) {
+      toast({ title: "Check the fee", description: "A per-runner fee cannot be below ฿0.", variant: "destructive" });
+      return;
+    }
     updateEvent(event.id, {
       feeTiersOverride: base.map((t, i) => ({
         ...t,

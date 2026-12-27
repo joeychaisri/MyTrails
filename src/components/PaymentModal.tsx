@@ -47,8 +47,18 @@ const PaymentModal = ({ open, onOpenChange, paymentInfo, onSave }: PaymentModalP
   // useState only seeds once, so without this the form shows stale data.
   useEffect(() => setFormData(paymentInfo), [paymentInfo]);
 
+  const [error, setError] = useState("");
+  useEffect(() => { if (open) setError(""); }, [open]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Payouts are sent to this account, so an unusable one must never be saved.
+    const digits = formData.accountNumber.replace(/[\s-]/g, "");
+    const problem = !formData.accountName.trim() ? "Enter the account name."
+      : !formData.bank ? "Choose the bank."
+      : !/^\d{10,15}$/.test(digits) ? "Enter the account number: 10 to 15 digits, dashes allowed."
+      : "";
+    if (problem) { setError(problem); return; }
     onSave(formData);
     onOpenChange(false);
   };
@@ -114,6 +124,7 @@ const PaymentModal = ({ open, onOpenChange, paymentInfo, onSave }: PaymentModalP
             </div>
           </div>
 
+          {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
           <div className="flex justify-end gap-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

@@ -629,8 +629,8 @@ export const mockOrders: Order[] = [
     log: [
       { timestamp: "2027-01-14 16:20:00", type: "registration", description: "ลงทะเบียน 100K Ultra (Early Bird)" },
       { timestamp: "2027-01-14 16:20:05", type: "payment", description: "ชำระเงิน ฿2,500 via Stripe", amount: 2500 },
-      { timestamp: "2027-02-01 11:00:00", type: "refund_request", description: "ยื่นคำขอคืนเงิน ฿1,663 (70%) — วันที่ขอ 01/02/2025", amount: -1663 },
-      { timestamp: "2027-02-05 09:00:00", type: "status_change", description: "สถานะเปลี่ยนเป็น Refunded" },
+      { timestamp: "2027-01-18 11:00:00", type: "refund_request", description: "ยื่นคำขอคืนเงิน ฿1,663 (70%) — วันที่ขอ 18/01/2027", amount: -1663 },
+      { timestamp: "2027-01-21 09:00:00", type: "status_change", description: "สถานะเปลี่ยนเป็น Refunded" },
     ],
   },
   {
@@ -647,10 +647,10 @@ export const mockOrders: Order[] = [
     amount: 1800, status: "pending_cash", paymentMethod: "Cash",
     timestamp: "2027-01-18 15:30:00", ticketType: "Regular", category: "50K Trail",
     note: "Waiting for cash payment confirmation",
-    slip: { uploaded: true, ts: "2027-01-18 15:35:00", bank: "ธนาคารกสิกรไทย (KBANK)", ref: "REF20250118001", declaredAmt: 1800 },
+    slip: { uploaded: true, ts: "2027-01-18 15:35:00", bank: "ธนาคารกสิกรไทย (KBANK)", ref: "REF20270118001", declaredAmt: 1800 },
     log: [
       { timestamp: "2027-01-18 15:30:00", type: "registration", description: "Order created — แจ้งชำระเงินสด ฿1,800", actor: "system" },
-      { timestamp: "2027-01-18 15:35:00", type: "slip_uploaded", description: "อัปโหลดสลิปโอนเงิน — KBANK REF20250118001 · ฿1,800", actor: "Natthaporn (ผู้สมัคร)" },
+      { timestamp: "2027-01-18 15:35:00", type: "slip_uploaded", description: "อัปโหลดสลิปโอนเงิน — KBANK REF20270118001 · ฿1,800", actor: "Natthaporn (ผู้สมัคร)" },
       { timestamp: "2027-01-18 15:36:00", type: "status_change", description: "รอตรวจ · เงินสด — รอทีมยืนยัน", actor: "system" },
       { timestamp: "2027-01-18 16:00:00", type: "note", description: "Note: Waiting for cash payment confirmation", actor: "นภา (บัญชี)" },
     ],
@@ -661,10 +661,10 @@ export const mockOrders: Order[] = [
     timestamp: "2027-01-19 09:00:00", ticketType: "Early Bird", category: "100K Ultra",
     note: "Amount mismatch",
     slipUrl: "https://example.com/slip-ord-008.jpg",
-    slip: { uploaded: true, ts: "2027-01-19 09:10:00", bank: "ธนาคารไทยพาณิชย์ (SCB)", ref: "REF20250119003", declaredAmt: 2000 },
+    slip: { uploaded: true, ts: "2027-01-19 09:10:00", bank: "ธนาคารไทยพาณิชย์ (SCB)", ref: "REF20270119003", declaredAmt: 2000 },
     log: [
       { timestamp: "2027-01-19 09:00:00", type: "registration", description: "Order created — แจ้งชำระเงินสด ฿2,500", actor: "system" },
-      { timestamp: "2027-01-19 09:10:00", type: "slip_uploaded", description: "อัปโหลดสลิป — SCB REF20250119003 · ฿2,000 (ยอดไม่ตรง ต้องชำระ ฿2,500)", actor: "Marcus (ผู้สมัคร)" },
+      { timestamp: "2027-01-19 09:10:00", type: "slip_uploaded", description: "อัปโหลดสลิป — SCB REF20270119003 · ฿2,000 (ยอดไม่ตรง ต้องชำระ ฿2,500)", actor: "Marcus (ผู้สมัคร)" },
       { timestamp: "2027-01-19 10:00:00", type: "note", description: "ยอดในสลิปไม่ตรงกับค่าสมัคร — ฿2,000 vs ฿2,500 ที่ต้องชำระ", actor: "นภา (บัญชี)" },
       { timestamp: "2027-01-19 10:01:00", type: "status_change", description: "มีปัญหา · เงินสด — ยอดไม่ตรง รอแก้ไข", actor: "นภา (บัญชี)" },
     ],
@@ -685,7 +685,7 @@ export const mockOrders: Order[] = [
     log: [
       { timestamp: "2027-01-20 08:10:00", type: "registration", description: "ลงทะเบียน 50K Trail (Regular)" },
       { timestamp: "2027-01-20 08:10:05", type: "payment", description: "ชำระเงิน ฿1,800 via Stripe", amount: 1800 },
-      { timestamp: "2027-03-15 14:00:00", type: "refund_request", description: "ยื่นคำขอคืนเงิน ฿1,197 (70%) — วันที่ขอ 15/03/2025", amount: -1197 },
+      { timestamp: "2027-01-23 14:00:00", type: "refund_request", description: "ยื่นคำขอคืนเงิน ฿1,197 (70%) — วันที่ขอ 23/01/2027", amount: -1197 },
     ],
   },
   {
@@ -705,7 +705,7 @@ export const mockOrders: Order[] = [
     log: [
       { timestamp: "2027-01-21 10:05:00", type: "registration", description: "ลงทะเบียน 100K Ultra (Early Bird)" },
       { timestamp: "2027-01-21 10:05:05", type: "payment", description: "ชำระเงิน ฿2,500 via Stripe", amount: 2500 },
-      { timestamp: "2027-09-10 09:00:00", type: "note", description: "แจ้ง WNS — DNS, notified organizer" },
+      { timestamp: "2027-01-24 09:00:00", type: "note", description: "แจ้ง WNS — DNS, notified organizer" },
     ],
   },
   {
@@ -715,8 +715,8 @@ export const mockOrders: Order[] = [
     log: [
       { timestamp: "2027-01-21 14:50:00", type: "registration", description: "ลงทะเบียน 50K Trail (Regular)" },
       { timestamp: "2027-01-21 14:50:05", type: "payment", description: "ชำระเงิน ฿1,800 via Stripe", amount: 1800 },
-      { timestamp: "2027-02-10 10:00:00", type: "document_issued", description: "ออก TRC แล้ว" },
-      { timestamp: "2027-02-20 11:00:00", type: "status_change", description: "แก้ไข TRC — ข้อมูลไม่ถูกต้อง" },
+      { timestamp: "2027-01-22 10:00:00", type: "document_issued", description: "ออก TRC แล้ว" },
+      { timestamp: "2027-01-24 11:00:00", type: "status_change", description: "แก้ไข TRC — ข้อมูลไม่ถูกต้อง" },
     ],
   },
   {

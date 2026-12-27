@@ -16,14 +16,16 @@ function expect(cond, msg) { if (!cond) throw new Error(msg); }
 async function has(p, re, msg) { const t = await p.txt(); expect(re.test(t), (msg || 'missing ' + re) ); }
 async function hasNot(p, re, msg) { const t = await p.txt(); expect(!re.test(t), (msg || 'unexpected ' + re)); }
 async function t(id, role, journey, name, fn) {
-  const p = await page(role === 'admin' ? 'admin' : 'organizer');
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(id)) return;
+  const p = await page(/^(admin|แอดมิน)/.test(role) ? 'admin' : 'organizer');
   const r = { id, role, journey, name, pass: false, note: '' };
   try { const note = await fn(p); r.pass = true; r.note = note || ''; if (p._errs.length) { r.pass = false; r.note = 'page error: ' + p._errs[0]; } }
-  catch (e) { r.note = e.message.split('\n')[0].slice(0, 220); try { await p.screenshot({ path: `/tmp/claude-1001/-home-joey/ec260f53-dfd2-543d-bf9c-402098527aa1/scratchpad/cases/FAIL-${id}.png` }); } catch {} }
+  catch (e) { r.note = e.message.split('\n')[0].slice(0, 400); if (r.note.startsWith('OBS:')) { r.pass = 'obs'; r.note = r.note.slice(4).trim(); results.push(r); console.log('OBS ', id, name, '→ ' + r.note); await p.context().close(); return; } if (process.env.DBG) { try { const d = p.getByRole('dialog'); console.log('   DBG', ((await d.count()) ? await d.last().innerText() : await p.txt()).replace(/\s+/g, ' ').slice(+(process.env.DBG_FROM || 0), +(process.env.DBG_FROM || 0) + 900)); } catch {} } try { await p.screenshot({ path: `/tmp/claude-1001/-home-joey/ec260f53-dfd2-543d-bf9c-402098527aa1/scratchpad/cases/FAIL-${id}.png` }); } catch {} }
   results.push(r); console.log(r.pass ? 'PASS' : 'FAIL', id, name, r.pass ? '' : '→ ' + r.note);
   await p.context().close();
 }
 const confirm = async (p) => { await p.getByRole('button', { name: 'Confirm', exact: true }).click(); await p.waitForTimeout(500); };
 const shot = async (p, name, opts = {}) => { await p.screenshot({ path: IMG + name + '.png', ...opts }); };
-const done = async (file) => { require('fs').writeFileSync(file, JSON.stringify(results, null, 1)); await browser?.close(); const f = results.filter(r => !r.pass); console.log(`\n${results.length - f.length}/${results.length} passed`); };
-module.exports = { t, page, expect, has, hasNot, confirm, shot, done, results, BASE };
+const done = async (file) => { require('fs').writeFileSync(file, JSON.stringify(results, null, 1)); await browser?.close(); const f = results.filter(r => !r.pass), o = results.filter(r => r.pass === 'obs'); console.log(`\n${results.length - f.length - o.length} passed · ${o.length} observations · ${f.length} failed of ${results.length}`); };
+const obs = m => { throw new Error('OBS: ' + m); };
+module.exports = { obs, t, page, expect, has, hasNot, confirm, shot, done, results, BASE };

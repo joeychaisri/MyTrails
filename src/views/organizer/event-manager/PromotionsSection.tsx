@@ -41,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DiscountCode } from "@/data/mockData";
+import { toast } from "@/hooks/use-toast";
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat("th-TH", {
@@ -52,6 +53,24 @@ const formatCurrency = (amount: number) => {
 
 const emptyPromoForm = { code: "", discount: "", type: "percentage", usageLimit: "", validUntil: "", categories: [] as string[], isActive: true };
 const emptyBulkGenForm = { prefix: "CODE", count: "10", discount: "", type: "percentage", usageLimit: "1", validUntil: "", categories: [] as string[] };
+
+/** What stops a discount from being saved, in words for the organizer. */
+function discountProblem(discount: string, type: string): string | undefined {
+  const value = Number(discount);
+  if (!discount || !Number.isFinite(value) || value <= 0) return "Enter a discount greater than 0.";
+  if (type === "percentage" && value > 100) return "A percentage discount cannot be more than 100%.";
+  return undefined;
+}
+function promoProblem(form: typeof emptyPromoForm, codes: DiscountCode[], editingId?: string): string | undefined {
+  const code = form.code.trim().toUpperCase();
+  if (!code) return "Enter a code.";
+  if (codes.some((c) => c.id !== editingId && c.code.toUpperCase() === code)) return `The code ${code} already exists.`;
+  const discount = discountProblem(form.discount, form.type);
+  if (discount) return discount;
+  if (!Number.isInteger(Number(form.usageLimit)) || Number(form.usageLimit) < 1) return "Enter how many times the code can be used (1 or more).";
+  if (!form.validUntil) return "Choose the date the code stops working.";
+  return undefined;
+}
 
 export function usePromotionsSectionState() {
   const [promoSearch, setPromoSearch] = useState("");
@@ -109,7 +128,8 @@ const PromotionsSection = ({ discountCodes, setDiscountCodes, state }: Promotion
         const totalUsage = discountCodes.reduce((s, c) => s + c.used, 0);
 
         const handleSavePromo = (editing: boolean) => {
-          if (!promoForm.code || !promoForm.discount) return;
+          const problem = promoProblem(promoForm, discountCodes, editing ? editingPromo?.id : undefined);
+          if (problem) { toast({ title: "Check the discount code", description: problem, variant: "destructive" }); return; }
           if (editing && editingPromo) {
             setDiscountCodes((prev) =>
               prev.map((c) =>
@@ -138,7 +158,8 @@ const PromotionsSection = ({ discountCodes, setDiscountCodes, state }: Promotion
         };
 
         const handleBulkGenerate = () => {
-          if (!bulkGenForm.discount || !bulkGenForm.validUntil) return;
+          const problem = discountProblem(bulkGenForm.discount, bulkGenForm.type) ?? (!bulkGenForm.validUntil ? "Choose the date the codes stop working." : undefined);
+          if (problem) { toast({ title: "Check the discount codes", description: problem, variant: "destructive" }); return; }
           const count = Math.min(Math.max(Number(bulkGenForm.count) || 1, 1), 100);
           const newCodes: DiscountCode[] = Array.from({ length: count }, (_, i) => ({
             id: `dc${Date.now()}-${i}`,

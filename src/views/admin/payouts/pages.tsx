@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { AlertTriangle, ArrowRight, Banknote, CalendarDays, CheckCircle2, CircleDot, Clock3, Download, FileText, Landmark, Lock, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -74,7 +74,7 @@ export function PayoutQueuePage({ events, now, go, onBulk, blockedIds = new Set(
   const later = totals.balance - dueRun - feesRun - dueOverdue;
   const clean = runRows.filter(({ e, c }) => !e.closed && ["review", "returned"].includes(c.status)
     && e.bankVerified && !e.pendingFinancialItems && !blockedIds.has(e.id) && eventCalculation(e, c.window.cutoffAt).recoveryDueSatang === 0);
-  const ready = runRows.filter(({ e, c }) => !e.closed && c.status === "ready");
+  const ready = runRows.filter(x => !blockedIds.has(x.e.id)).filter(({ e, c }) => !e.closed && c.status === "ready");
   const bankRows = ready.filter(({ calc }) => calc.payoutSatang > 0);
   const cleanTotal = sum(clean, "payoutSatang"), readyTotal = sum(ready, "payoutSatang");
   const setupRows = events.filter(e => !e.cycles.length).map(e => ({ e, c: undefined, calc: eventCalculation(e) }));
@@ -261,6 +261,9 @@ function SourceTable({ event, cycle }: { event: ScheduledEvent; cycle?: Schedule
 export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvancePayoutDate, go, blockedReason }: { event: ScheduledEvent; cycle?: ScheduledCycle; actor: ScheduledActor; now: string; onAction: (a: ScheduledAction) => void; onAdvancePayoutDate: () => void; go: Go; blockedReason?: string }) {
   const [reference, setReference] = useState(() => `KB-${(cycle?.id ?? "").slice(5).replace("-", "")}-${event.bankAccount.slice(-4)}`), [evidence, setEvidence] = useState("transfer-slip-sample.pdf"), [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(() => new Date(Date.parse(now) + 7 * 3600_000).toISOString().slice(0, 16));
+  // The sample "today" can move (Jump to payout date); the default confirmation time must follow it,
+  // otherwise a transfer would be dated before its own approval and be refused.
+  useEffect(() => setConfirmed(new Date(Date.parse(now) + 7 * 3600_000).toISOString().slice(0, 16)), [now]);
   const isOp = actor === "operator", b = cycleCalc(event, cycle), si = stepIndex(cycle);
   const latest = event.cycles.at(-1), allDone = event.cycles.every(completedCycle);
   const following = latest ? nextTwiceMonthly(latest.window.payoutDate) : undefined;
@@ -325,7 +328,8 @@ export function CycleDetailPage({ event, cycle, actor, now, onAction, onAdvanceP
               <p className="text-xs text-muted-foreground">Transfer slip</p>
               <label htmlFor="ev" className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm hover:bg-muted/40"><FileText className="h-4 w-4 text-muted-foreground" /><span className="flex-1 truncate">{evidence}</span><span className="text-xs text-primary">Replace</span></label>
               <input id="ev" type="file" accept=".pdf,image/*" className="sr-only" onChange={e => e.target.files?.[0] && setEvidence(e.target.files[0].name)} />
-              <Button className="w-full" disabled={!isOp || !reference.trim() || !evidence} onClick={() => onAction({ type: "confirm-transfer", cycleId: cycle.id, reference, evidenceName: evidence, confirmedAt: new Date(confirmed + ":00+07:00").toISOString() })}>Record confirmed transfer</Button>
+              {blockedReason && <><p className="text-destructive">{blockedReason}</p><Button variant="outline" className="w-full" onClick={() => go("/refunds")}>Open runner refunds</Button></>}
+              <Button className="w-full" disabled={!isOp || !reference.trim() || !evidence || Boolean(blockedReason)} onClick={() => onAction({ type: "confirm-transfer", cycleId: cycle.id, reference, evidenceName: evidence, confirmedAt: new Date(confirmed + ":00+07:00").toISOString() })}>Record confirmed transfer</Button>
               <Button variant="outline" className="w-full" disabled={!isOp} onClick={() => onAction({ type: "bank-failed", cycleId: cycle.id, reason: "Receiving bank rejected the transfer." })}>Bank rejected the transfer</Button>{roleHint("operator")}</>}
             {!event.closed && cycle.status === "failed" && <><p>Fix the cause with the organizer, then retry the same approved amount.</p><Button className="w-full" disabled={!isOp} onClick={() => act("retry")}>Retry transfer</Button>{roleHint("operator")}</>}
             {completedCycle(cycle) && <><p className="flex items-center gap-2 font-semibold text-success"><CheckCircle2 className="h-4 w-4" />{cycle.status === "paid" ? `Paid ${money(cycle.committed!.transferredSatang)}` : "Cycle completed without transfer"}</p>
