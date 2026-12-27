@@ -136,7 +136,7 @@ const canOpenMoneyCase = (o: Order) => COLLECTED_STATUSES.includes(o.status);
 const canRefund = (o: Order) => canOpenMoneyCase(o) && paidThroughPlatform(o) && !o.refund;
 
 const OrdersSection = ({ eventId, event, orders, setOrders, participants, setParticipants, state, initialAction, linked }: OrdersSectionProps) => {
-  const { registrations, verifySlip, settings } = useEventsStore();
+  const { registrations, verifySlip, settings, cancelRegistration } = useEventsStore();
   const { toast } = useToast();
   const today = linked?.today ?? organizerToday(orders);
   const firstEligible = () => orders.find((o) => canRefund(o) && !o.distanceChange) ?? null;
@@ -161,6 +161,8 @@ const OrdersSection = ({ eventId, event, orders, setOrders, participants, setPar
     const entry: OrderLogEntry = { timestamp: logTime(), type: status === "refunded" ? "payment" : "refund_request", description: text, amount: status === "refunded" ? refund.amount : undefined };
     patchOrder(order.id, { refund, status: orderStatus }, entry);
     saveCase(eventId, order.id, { refund }, entry);
+    // A real registration: the runner's lookup shows Refunded and the seat goes back on sale.
+    if (status === "refunded" && order.registrationId) cancelRegistration(order.registrationId, refund.percent);
   };
   const applyDistance = (order: Order, change: DistanceChangeCase) => {
     // Participants use short labels ("50K"); match on the leading distance number.

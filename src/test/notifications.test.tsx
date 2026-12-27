@@ -47,6 +47,15 @@ describe("useNotifications — event lifecycle (seed store)", () => {
     expect(kinds).toContain("payout_transferred"); // event 1 is live and selling: 25 Jan round went out
   });
 
+  it("tells the organizer when a submitted event is approved and live", () => {
+    const { result } = harness();
+    expect(result.current.notifications.some((n) => n.kind === "event_live")).toBe(false);
+    let id!: string;
+    act(() => { id = result.current.store.submitEvent({ ...result.current.store.events[0], title: "New Run", sold: 0, date: "2099-01-01", endDate: "2099-01-01" }).id; });
+    act(() => result.current.store.approveEvent(id));
+    expect(result.current.notifications.find((n) => n.kind === "event_live")?.body).toContain("New Run");
+  });
+
   it("carries the rejection reason snippet and the publish date in titles/bodies", () => {
     const { result } = harness();
     const rejected = result.current.notifications.find((n) => n.kind === "event_rejected");

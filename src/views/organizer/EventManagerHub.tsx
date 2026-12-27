@@ -43,7 +43,7 @@ import OrdersSection, { useOrdersSectionState } from "./event-manager/OrdersSect
 import PayoutsSection from "./event-manager/PayoutsSection";
 import { MONEY_CASES_KEY, applyCases } from "@/lib/moneyCases";
 import { isLinkedEvent } from "@/lib/linkedEvent";
-import { linkedEvent, loadLedger, saveLedger, syncLinkedSales, useLedger } from "@/views/admin/payouts/ledgerStore";
+import { linkedEvent, loadLedger, saveLedger, applyFeePolicy, syncLinkedSales, useLedger } from "@/views/admin/payouts/ledgerStore";
 import { eventRounds } from "./event-manager/payoutModel";
 import { fromDates, fromLedger, ledgerMoneyInfo } from "./event-manager/payoutView";
 import BibSection, { useBibSectionState } from "./event-manager/BibSection";
@@ -143,9 +143,9 @@ const HubBody = () => {
   const ledgerEvent = linkedHere ? linkedEvent(ledger) : undefined;
   useEffect(() => {
     if (!linkedHere) return;
-    const current = loadLedger(), synced = syncLinkedSales(current, orders);
+    const current = loadLedger(), synced = applyFeePolicy(syncLinkedSales(current, orders), store.settings.fee);
     if (synced !== current) saveLedger(synced);
-  }, [linkedHere, orders]);
+  }, [linkedHere, orders, store.settings.fee]);
   // Finance paying a refund in another tab changes the stored cases: rebuild from the source rows.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -155,7 +155,7 @@ const HubBody = () => {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [liveOrders, id]);
-  const payoutView = ledgerEvent ? fromLedger(ledgerEvent, ledger.now, orders) : fromDates(eventRounds(orders, store.settings.fee.payoutDays));
+  const payoutView = ledgerEvent ? fromLedger(ledgerEvent, ledger.now, orders) : fromDates(eventRounds(orders, store.settings.fee.payoutDays), store.settings.fee);
   const linkedMoney = ledgerEvent ? { today: payoutView.today, info: (o: Order) => ledgerMoneyInfo(ledgerEvent, ledger.now, o.id) } : undefined;
 
   // Per-section UI state — hooks are called unconditionally at the hub level

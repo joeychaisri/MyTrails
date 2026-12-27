@@ -4,6 +4,7 @@ import { validateScheduledState } from "@/lib/payout-scheduled/storage";
 import { reduceScheduledEvent } from "@/lib/payout-scheduled/workflow";
 import type { ScheduledAction, ScheduledDemoState, ScheduledEvent } from "@/lib/payout-scheduled/types";
 import { LINKED_LEDGER_EVENT_ID, missingSales, refundTxId } from "@/lib/linkedEvent";
+import type { PlatformFeePolicy } from "@/lib/platformFee";
 import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
 
 /**
@@ -59,6 +60,27 @@ export function syncLinkedSales(ledger: Ledger, orders: Order[]): Ledger {
     const missing = missingSales(event, orders, ledger.now);
     return missing.reduce((e, transaction) => runAction(e, { type: "add-transaction", transaction }, ledger.now), event);
   });
+}
+
+/**
+ * Admin → Settings decides who pays the service fees. When it is the organizer, the fees come out of
+ * every round finance has not locked yet; rounds already approved or transferred keep their amount.
+ * A change of payer or price closes the running span and starts a new one from the last locked round.
+ */
+export function applyFeePolicy(ledger: Ledger, fee: PlatformFeePolicy): Ledger {
+  const want = fee.payer === "organizer" ? { tiers: fee.tiers, processingRatePct: fee.processingRatePct } : undefined;
+  let changed = false;
+  const events = ledger.state.events.map((event) => {
+    if (event.closed) return event;
+    const spans = event.policy.organizerFees ?? [], open = spans.find((s) => !s.until);
+    if (open ? want && JSON.stringify({ tiers: open.tiers, processingRatePct: open.processingRatePct }) === JSON.stringify(want) : !want) return event;
+    changed = true;
+    const locked = event.cycles.filter((c) => c.committed || ["approval", "ready", "failed"].includes(c.status)).map((c) => c.window.cutoffAt).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+    const kept = spans.flatMap((s) => (s.until ? [s] : locked && Date.parse(locked) > Date.parse(s.after) ? [{ ...s, until: locked }] : []));
+    const organizerFees = want ? [...kept, { after: locked ?? "1970-01-01T00:00:00Z", ...want }] : kept;
+    return { ...event, policy: { ...event.policy, organizerFees: organizerFees.length ? organizerFees : undefined } };
+  });
+  return changed ? { ...ledger, state: { ...ledger.state, events } } : ledger;
 }
 
 /** Finance has sent the refund to the runner: the money leaves the event's balance. */

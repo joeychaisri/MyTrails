@@ -174,13 +174,15 @@ const row = async p => (await p.getByRole('row', { name: /Doi Inthanon Trail Cha
     await p.go(P); await has(p, /5 registrations So far ฿10,600/); await adm(p, CY); await has(p, /5 transactions after cutoff roll into the next cycle/);
     return 'ยอดรอบ 10 ก.พ. ยัง 10,600 ทั้งสองฝั่ง';
   });
-  await t('X7-06', 'แอดมิน → ผู้จัด', J, 'แอดมินสลับให้ผู้จัดเป็นคนจ่ายค่าบริการ: ยอดโอนของงานที่เชื่อมเปลี่ยนตามทั้งสองฝั่ง', async p => {
-    await adm(p, SET); await p.locator('#feePayer').click(); await p.getByRole('option', { name: /Organizer/ }).click(); await p.waitForTimeout(300);
-    await p.go(CY); const a = (await p.txt()).match(/Payout to organizer this round (THB [\d,.]+)/)[1];
-    await org(p, P); const o = (await p.txt()).match(/Next payout (฿[\d,]+)/)[1];
-    if (a === 'THB 5,500.00' && o === '฿5,500') obs('ตั้งค่าให้ผู้จัดเป็นคนจ่ายค่าบริการแล้ว แต่ยอดโอนรอบ 25 ม.ค. ยังเป็น 5,500 เต็มทั้งสองฝั่ง การตั้งค่านี้มีผลแค่การ์ดประเมินตอนสร้างงาน ยังไม่ถึงรอบโอน');
-    expect(a.replace(/THB |\.00/g, '') === o.replace('฿', ''), `two sides differ: admin ${a} organizer ${o}`);
-    return `แอดมิน ${a} · ผู้จัด ${o}`;
+  await t('X7-06', 'แอดมิน → ผู้จัด', J, 'แอดมินสลับให้ผู้จัดเป็นคนจ่ายค่าบริการ: รอบที่ยังไม่ล็อกถูกหักเท่ากันทั้งสองฝั่ง โอนได้ และสลับกลับแล้วรอบถัดไปไม่ถูกหัก', async p => {
+    const payer = async n => { await adm(p, SET); await p.locator('#feePayer').click(); await p.getByRole('option', { name: n }).click(); await p.waitForTimeout(300); };
+    await payer(/Organizer/); await p.go(CY); await has(p, /Service fees paid by the organizer.{0,80}−THB 325\.00/); await has(p, /Payout to organizer this round THB 5,175\.00/);
+    await shot(p, 'x-fee-organizer-admin');
+    await org(p, P); await has(p, /Next payout ฿5,175/); await has(p, /Service fees −฿325/); await has(p, /Transferred so far ฿4,800/); await has(p, /So far ฿9,945/); await shot(p, 'x-fee-organizer-org', { fullPage: true });
+    await adm(p, CY); await approve(p); await transfer(p); await has(p, /Paid THB 5,175\.00/);
+    await p.getByRole('button', { name: /View organizer statement/ }).click(); await p.waitForTimeout(500); await has(p, /Service fees paid by you THB 325\.00 · deducted/);
+    await payer(/Runner/); await org(p, P); await has(p, /Transferred so far ฿9,975/); await has(p, /Next payout ฿10,600 on 10 Feb 2027/);
+    return '5,500 หัก 325 เหลือ 5,175 ทั้งสองฝั่ง · รอบ 10 ม.ค. ไม่เปลี่ยน · สลับกลับแล้วรอบ 10 ก.พ. เต็ม 10,600';
   });
   await t('X7-07', 'แอดมิน → ผู้จัด', J, 'เดินต่อเนื่อง 3 รอบบนงานที่เชื่อม', async p => {
     await adm(p, CY); await approve(p); await transfer(p);

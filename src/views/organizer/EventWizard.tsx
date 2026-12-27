@@ -342,7 +342,11 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
     }, 2000);
   };
 
+  // Runners have paid for this event: turning it back into a draft would make it vanish for them.
+  const canSaveDraft = !(event && event.sold > 0);
+
   const handleSaveDraft = () => {
+    if (!canSaveDraft) return;
     if (id && event) {
       store.updateEvent(id, { ...buildDraft(), status: "draft" });
     } else {
@@ -1122,6 +1126,7 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
                     <p className="text-sm font-semibold text-warning-foreground">Editing an approved event</p>
                     <p className="mt-0.5 text-sm text-warning-foreground">
                       Saving changes sends this event back for review and takes it offline until an admin re-approves it.
+                      {!canSaveDraft && " It cannot go back to a draft because runners have already registered."}
                     </p>
                   </div>
                 </div>
@@ -1151,10 +1156,12 @@ const WizardBody = ({ initialStep, initialScenario }: EventWizardProps = {}) => 
               </Button>
 
               <div className="flex gap-2 sm:gap-3">
-                <Button variant="outline" size="sm" onClick={handleSaveDraft}>
-                  <span className="hidden sm:inline">Save as Draft</span>
-                  <span className="sm:hidden">Save</span>
-                </Button>
+                {canSaveDraft && (
+                  <Button variant="outline" size="sm" onClick={handleSaveDraft}>
+                    <span className="hidden sm:inline">Save as Draft</span>
+                    <span className="sm:hidden">Save</span>
+                  </Button>
+                )}
                 {currentStep < LAST_STEP ? (
                   <Button size="sm" onClick={() => setCurrentStep((currentStep + 1) as WizardStep)} className="gap-1 sm:gap-2">
                     Next

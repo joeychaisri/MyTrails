@@ -63,7 +63,7 @@ function RoundCard({ round, open, onToggle, isNext }: { round: ViewRound; open: 
             {round.carriedIn > 0 && (
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Refunds carried from the previous round</dt><dd className="font-medium tabular-nums text-destructive">−{baht(round.carriedIn)}</dd></div>
             )}
-            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Service fees</dt><dd className="text-muted-foreground">Paid by runners · ฿0 deducted</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Service fees</dt>{round.fees > 0 ? <dd className="font-medium tabular-nums text-destructive">−{baht(round.fees)}</dd> : <dd className="text-muted-foreground">Paid by runners · ฿0 deducted</dd>}</div>
             <div className="flex justify-between gap-4 border-t border-border pt-2"><dt className="font-medium">{done ? "Transferred to your account" : "Will be transferred"}</dt><dd className="font-semibold tabular-nums">{baht(round.amount)}</dd></div>
             {round.carriedOut > 0 && <p className="rounded-lg bg-warning/10 p-2 text-xs">Refunds are {baht(round.carriedOut)} more than this round's sales. The difference moves to the next round.</p>}
           </dl>
@@ -147,7 +147,7 @@ const PayoutsSection = ({ event, orders, view, onOpenOrders }: { event: Event; o
         <p className="flex items-center gap-2 font-semibold"><CircleDollarSign className="h-4 w-4 text-primary" />How payouts work</p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
           <li>Registrations paid on days 1–15 are transferred on the {Math.max(...policy.payoutDays)}th; from the 16th to month-end, on the {Math.min(...policy.payoutDays)}th of the next month.</li>
-          <li>Runners pay the service fees at checkout, so you receive the full ticket price.</li>
+          <li>{policy.payer === "organizer" ? "You pay the service fees: they come out of each round before it is transferred. Rounds already transferred are not changed." : "Runners pay the service fees at checkout, so you receive the full ticket price."}</li>
           <li>{view.live ? "An approved refund comes out of the round still collecting sales. If that round cannot cover it, it comes out of the round waiting to be transferred." : "An approved refund comes out of the next payout that has not been transferred yet."}</li>
         </ul>
       </div>

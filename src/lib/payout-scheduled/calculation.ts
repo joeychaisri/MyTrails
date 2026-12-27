@@ -1,4 +1,5 @@
-import type { CalculateScheduledInput, ScheduledCalculation, ScheduledEvent } from "./types";
+import { perHeadForRunner } from "@/lib/platformFee";
+import type { CalculateScheduledInput, OrganizerFeeSpan, ScheduledCalculation, ScheduledEvent, ScheduledTransaction } from "./types";
 
 export function moneyInteger(value: number): number {
   if (!Number.isSafeInteger(value)) throw new Error("Money must be a finite safe integer in satang.");
@@ -7,6 +8,20 @@ export function moneyInteger(value: number): number {
 export function validTimestamp(value: string): number {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) throw new Error("Invalid settled timestamp.");
   return Date.parse(value);
+}
+/** Service fees the organizer owes on sales settled up to `cutoff`, for the spans when the organizer pays them. */
+export function organizerFeesDueSatang(spans: OrganizerFeeSpan[] | undefined, transactions: ScheduledTransaction[], cutoff: number): number {
+  if (!spans?.length) return 0;
+  const seen = new Set<string>();
+  let due = 0;
+  const sales = transactions.filter((t) => t.kind === "sale" && validTimestamp(t.settledAt) <= cutoff).sort((a, b) => validTimestamp(a.settledAt) - validTimestamp(b.settledAt));
+  for (const t of sales) {
+    // An upgrade is a second sale of the same runner: processing fee only, no second system fee.
+    const isNew = !seen.has(t.registrationId!); seen.add(t.registrationId!);
+    const at = validTimestamp(t.settledAt), span = spans.find((s) => at > validTimestamp(s.after) && (!s.until || at <= validTimestamp(s.until)));
+    if (span) due += (isNew ? Math.round(perHeadForRunner(seen.size, span.tiers) * 100) : 0) + Math.round((t.amountSatang * span.processingRatePct) / 100);
+  }
+  return moneyInteger(due);
 }
 export function calculateScheduled({ policy, cutoffAt, transactions, committedCycles }: CalculateScheduledInput): ScheduledCalculation {
   const cutoff=validTimestamp(cutoffAt);
@@ -35,7 +50,7 @@ export function calculateScheduled({ policy, cutoffAt, transactions, committedCy
     feeCollectedSatang=moneyInteger(feeCollectedSatang+cycle.feeDeductedSatang);
     transferredSatang=moneyInteger(transferredSatang+cycle.transferredSatang);
   }
-  const feeDueSatang=moneyInteger(Math.max(participants.size,policy.minimumParticipants)*policy.feePerParticipantSatang);
+  const feeDueSatang=moneyInteger(Math.max(participants.size,policy.minimumParticipants)*policy.feePerParticipantSatang+organizerFeesDueSatang(policy.organizerFees,transactions,cutoff));
   if (feeCollectedSatang>feeDueSatang) throw new Error("Collected fees exceed the applicable fee.");
   const cashBalanceSatang=moneyInteger(moneyInteger(moneyInteger(salesSatang-refundsSatang)+repaymentsSatang)-feeCollectedSatang-transferredSatang);
   const feeToDeductSatang=Math.min(Math.max(cashBalanceSatang,0),feeDueSatang-feeCollectedSatang);

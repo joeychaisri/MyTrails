@@ -58,7 +58,7 @@ const DashboardView = ({
     if (!n.eventId) return;
     const base = `/organizer/events/${n.eventId}`;
     if (n.kind === "event_rejected") return navigate(`${base}/edit`);
-    if (n.kind === "event_scheduled") return navigate(`${base}/overview3`);
+    if (n.kind === "event_scheduled" || n.kind === "event_live") return navigate(`${base}/overview3`);
     if (n.kind === "registration_confirmed") return navigate(`${base}/participants`);
     if (n.kind === "payout_transferred" || n.kind === "payout_scheduled") return navigate(`${base}/payouts`);
     navigate(`${base}/orders`); // refund_update, distance_update, slip_pending

@@ -188,6 +188,7 @@ const J = 'A3 โอนเงินให้ผู้จัด';
     await p.go(R);
     await p.getByRole('button', { name: 'Record repayment' }).click(); await confirm(p);
     await has(p, /No organizer owes money/);
+    await has(p, /Netted from the next round THB 3,570\.00 1 event/);
     await p.go(ev('kanchanaburi', '2027-01-25'));
     await has(p, /Completed · no transfer/);
     await shot(p, 'flow-7-repaid');

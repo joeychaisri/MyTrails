@@ -23,10 +23,14 @@ export function runnerFeesSatang(event: ScheduledEvent, upTo?: string, after?: s
   return { runners: inWindow.length, system, processing, total: system + processing };
 }
 // Fees from the runners counted in one payout round (since the previous round's cut-off).
+// `byOrganizer` is true when Settings had the organizer paying: the total is then what this payout gives up.
 export function cycleRunnerFees(event: ScheduledEvent, cycle?: ScheduledCycle) {
-  if (!cycle) return runnerFeesSatang(event);
+  if (!cycle) return { ...runnerFeesSatang(event), byOrganizer: false };
+  const cut = Date.parse(cycle.window.cutoffAt);
+  const byOrganizer = Boolean(event.policy.organizerFees?.some((s) => cut > Date.parse(s.after) && (!s.until || cut <= Date.parse(s.until))));
   const prev = event.cycles.filter(c => c.window.cutoffAt < cycle.window.cutoffAt).at(-1);
-  return runnerFeesSatang(event, cycle.window.cutoffAt, prev?.window.cutoffAt);
+  const fees = runnerFeesSatang(event, cycle.window.cutoffAt, prev?.window.cutoffAt);
+  return byOrganizer ? { ...fees, total: cycle.committed?.feeDeductedSatang ?? cycleCalc(event, cycle).feeToDeductSatang, byOrganizer } : { ...fees, byOrganizer };
 }
 
 export const money = (satang: number) =>

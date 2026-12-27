@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockOrders, type Order } from "@/data/mockData";
-import { freshLedger, linkedEvent, payRunnerRefund, runAction, syncLinkedSales } from "@/views/admin/payouts/ledgerStore";
+import { applyFeePolicy, freshLedger, linkedEvent, payRunnerRefund, runAction, syncLinkedSales } from "@/views/admin/payouts/ledgerStore";
+import { DEFAULT_FEE_POLICY } from "@/lib/platformFee";
 import { cycleCalc } from "@/views/admin/payouts/shared";
 import { fromLedger } from "@/views/organizer/event-manager/payoutView";
 
@@ -42,5 +43,28 @@ describe("linked event: organizer view follows the admin ledger", () => {
     const event = runAction(structuredClone(owing.event), { type: "add-transaction", transaction: { id: "repay-1", kind: "repayment", amountSatang: 480000, settledAt: ledger.now } }, ledger.now);
     const cleared = fromLedger(event, ledger.now, orders);
     expect(cleared.owed).toBe(0);
+  });
+
+  it("organizer pays the fees: only rounds not locked yet are charged, equally on both sides, and switching back undoes it", () => {
+    const base = syncLinkedSales(freshLedger(), orders), pays = { ...DEFAULT_FEE_POLICY, payer: "organizer" as const };
+    const charged = applyFeePolicy(base, pays);
+    const { admin, view, event } = both(charged);
+    // 2 runners × ฿25 + 5% of ฿5,500 = ฿325
+    expect(admin.feeToDeductSatang).toBe(32500);
+    expect(admin.payoutSatang).toBe(517500);
+    expect(view.next).toMatchObject({ amount: 5175, fees: 325 });
+    expect(view.totalTransferred).toBe(4800);
+    // 5 runners × ฿25 + 5% of ฿10,600 = ฿655
+    expect(view.rounds.at(-1)).toMatchObject({ amount: 9945, fees: 655 });
+    expect(applyFeePolicy(charged, pays)).toBe(charged);
+
+    expect(both(applyFeePolicy(charged, DEFAULT_FEE_POLICY)).admin.payoutSatang).toBe(550000);
+    // An approved round keeps its amount when the payer changes afterwards.
+    let locked = runAction(structuredClone(event), { type: "submit", cycleId: "2027-01-25" }, charged.now);
+    locked = runAction(locked, { type: "approve", cycleId: "2027-01-25" }, charged.now);
+    const after = applyFeePolicy({ ...charged, state: { ...charged.state, events: charged.state.events.map((e) => (e.id === locked.id ? locked : e)) } }, DEFAULT_FEE_POLICY);
+    const kept = both(after);
+    expect(kept.admin.payoutSatang).toBe(517500);
+    expect(kept.view.rounds.at(-1)).toMatchObject({ amount: 10600, fees: 0 });
   });
 });

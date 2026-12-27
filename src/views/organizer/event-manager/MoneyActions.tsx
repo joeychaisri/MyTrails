@@ -111,7 +111,7 @@ export function RefundDialog({ order, today, info, onClose, onSubmit }: {
           <dl className="space-y-2 rounded-lg bg-muted/50 p-4">
             <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Ticket price · {order.category}</dt><dd className="font-medium tabular-nums">{baht(order.amount)}</dd></div>
             <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Refund {percent}%</dt><dd className="font-medium tabular-nums">{baht(amount)}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Service fees the runner paid ({baht(fees)})</dt><dd className="text-muted-foreground">Not refunded</dd></div>
+            {settings.fee.payer === "runner" && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Service fees the runner paid ({baht(fees)})</dt><dd className="text-muted-foreground">Not refunded</dd></div>}
             <div className="flex justify-between gap-4 border-t border-border pt-2"><dt className="font-medium">Runner gets back</dt><dd className="text-lg font-semibold tabular-nums">{baht(amount)}</dd></div>
           </dl>
 

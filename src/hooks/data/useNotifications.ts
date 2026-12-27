@@ -5,7 +5,7 @@ import { ordersForEvent } from "./useOrders";
 import { baht, dayMonth, eventRounds, shortDate } from "@/views/organizer/event-manager/payoutModel";
 import { fromDates, fromLedger } from "@/views/organizer/event-manager/payoutView";
 import { isLinkedEvent } from "@/lib/linkedEvent";
-import { linkedEvent, loadLedger } from "@/views/admin/payouts/ledgerStore";
+import { linkedEvent, applyFeePolicy, loadLedger } from "@/views/admin/payouts/ledgerStore";
 
 // In-app notifications for the ORGANIZER side, derived on the fly from the
 // shared store (events + registrations) — nothing is persisted, so this works
@@ -17,6 +17,7 @@ export type NotificationKind =
   | "event_submitted" // pending_review — waiting on the platform
   | "event_rejected" // changes requested (with the admin's reason)
   | "event_scheduled" // approved, goes live automatically at publishAt
+  | "event_live" // approved and published, no runner yet
   | "payout_transferred" // a 10th / 25th payout round was transferred
   | "payout_scheduled" // the next round's amount is final and waiting for its date
   | "refund_update" // a refund the organizer approved moved a step
@@ -50,7 +51,7 @@ export function useNotifications(organizerId: string | null): Notification[] {
 
   return useMemo(() => {
     if (!organizerId) return [];
-    const ledger = loadLedger();
+    const ledger = applyFeePolicy(loadLedger(), settings.fee);
     const mine = events.filter((e) => e.organizerId === organizerId);
     const mineById = new Map(mine.map((e) => [e.id, e]));
     const list: Notification[] = [];
@@ -84,12 +85,22 @@ export function useNotifications(organizerId: string | null): Notification[] {
           // Approval time isn't stored — the submission date is the best we have.
           at: e.submittedDate,
         });
+      // Once runners register, the sales and payout notices below take over.
+      if (e.status === "live" && e.sold === 0 && new Date(`${e.endDate || e.date}T23:59:59`) > new Date())
+        list.push({
+          id: `evt-${e.id}-live`,
+          kind: "event_live",
+          title: "Approved — your event is live",
+          body: `"${e.title}" is approved and open to runners.`,
+          eventId: e.id,
+          at: e.submittedDate,
+        });
       // Payout rounds (10th and 25th) for events that are selling.
       if (e.status === "live" && e.sold > 0) {
         const orders = applyCases(ordersForEvent(e.id, registrations, events), e.id);
         // The linked event follows what finance did in the shared ledger; the others follow the calendar.
         const shared = isLinkedEvent(e.id) ? linkedEvent(ledger) : undefined;
-        const { rounds, next } = shared ? fromLedger(shared, ledger.now, orders) : fromDates(eventRounds(orders, payoutDays));
+        const { rounds, next } = shared ? fromLedger(shared, ledger.now, orders) : fromDates(eventRounds(orders, payoutDays), settings.fee);
         const last = rounds.filter((r) => r.status === "transferred" && r.amount > 0).at(-1);
         if (next?.status === "failed")
           list.push({
@@ -176,7 +187,7 @@ export function useNotifications(organizerId: string | null): Notification[] {
       if (!b.at) return -1;
       return b.at.localeCompare(a.at);
     });
-  }, [events, registrations, organizerId, payoutDays]);
+  }, [events, registrations, organizerId, payoutDays, settings.fee]);
 }
 
 // The mock email behind a notification — what the outbox page previews.
@@ -212,11 +223,17 @@ export function notificationEmail(n: Notification): { subject: string; preheader
         preheader: n.body,
         bodyLines: ["Great news!", n.body, "No action needed — it will go live automatically.", signoff],
       };
+    case "event_live":
+      return {
+        subject: n.title,
+        preheader: n.body,
+        bodyLines: ["Great news!", n.body, "Share the event page with your runners. We'll email you when they register.", signoff],
+      };
     case "payout_transferred":
       return {
         subject: n.title,
         preheader: n.body,
-        bodyLines: ["Hi there,", n.body, "The statement for this round is attached. Service fees are paid by runners, so nothing was deducted.", signoff],
+        bodyLines: ["Hi there,", n.body, "The statement for this round is attached. It shows how the amount was worked out.", signoff],
       };
     case "payout_scheduled":
       return {

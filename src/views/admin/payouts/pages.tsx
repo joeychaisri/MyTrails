@@ -70,6 +70,7 @@ export function PayoutQueuePage({ events, now, go, onBulk, blockedIds = new Set(
   const dueRun = sum(pendingRun, "payoutSatang"), feesRun = sum(pendingRun, "feeToDeductSatang"), dueOverdue = sum(overdue, "payoutSatang");
   // Service fees runners paid at checkout for this run's registrations — MyTrails revenue, never deducted from organizers.
   const runnerFeesRun = inRun.reduce((t, x) => t + cycleRunnerFees(x.e, x.c).total, 0);
+  const organizerPaysFees = inRun.some(x => cycleRunnerFees(x.e, x.c).byOrganizer);
   const paidAmount = paidRun.reduce((s, x) => s + (x.c.committed?.transferredSatang ?? 0), 0);
   const later = totals.balance - dueRun - feesRun - dueOverdue;
   const clean = runRows.filter(({ e, c }) => !e.closed && ["review", "returned"].includes(c.status)
@@ -107,7 +108,7 @@ export function PayoutQueuePage({ events, now, go, onBulk, blockedIds = new Set(
           { label: "Balance in account", value: totals.balance, note: "Ticket money held today, after earlier payouts", tone: "" },
           { label: "To pay in this run", value: dueRun, note: `${pendingRun.filter(x => x.calc.payoutSatang > 0).length} transfers pending`, tone: "bg-primary" },
           { label: "Already paid in this run", value: paidAmount, note: `${paidRun.length} payouts completed`, tone: "" },
-          { label: "Service fees from runners", value: runnerFeesRun, note: "Paid at checkout · not deducted from organizers", tone: "" },
+          { label: organizerPaysFees ? "Service fees deducted" : "Service fees from runners", value: runnerFeesRun, note: organizerPaysFees ? "Taken out of the payouts in this run" : "Paid at checkout · not deducted from organizers", tone: "" },
           { label: "Held for other runs", value: later, note: totals.owed ? `After ${money(totals.owed)} advanced for refunds` : "Money for future payout dates", tone: "bg-muted-foreground/40" },
         ].map(k => <div key={k.label}><p className="flex items-center gap-2 text-sm text-muted-foreground">{k.tone && <span className={cn("h-2.5 w-2.5 rounded-sm", k.tone)} />}{k.label}</p><p className="mt-1 text-xl font-bold tabular-nums">{money(k.value)}</p></div>)}</div>
         <div className="flex h-3 overflow-hidden rounded-full bg-muted"><div className="bg-primary" style={{ width: seg(dueRun) }} /><div className="bg-destructive/70" style={{ width: seg(dueOverdue) }} /><div className="bg-success" style={{ width: seg(feesRun) }} /><div className="bg-muted-foreground/40" style={{ width: seg(later) }} /></div>
@@ -115,7 +116,7 @@ export function PayoutQueuePage({ events, now, go, onBulk, blockedIds = new Set(
 
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
       <Card><CardHeader className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>Payout queue</CardTitle><p className="text-xs text-muted-foreground">Every event is paid its full ticket balance on the 10th and the 25th</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>Payout queue</CardTitle><p className="text-xs text-muted-foreground">{organizerPaysFees ? "Every event is paid its ticket balance, less service fees, on the 10th and the 25th" : "Every event is paid its full ticket balance on the 10th and the 25th"}</p></div>
         <div className="flex flex-wrap items-center gap-2">{filters.map(f => <Button key={f.id} size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>{f.label}</Button>)}<span className="ml-auto"><StatusGuide /></span></div>
         {(clean.length > 0 || ready.length > 0) && <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 md:grid-cols-2">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">① Approve all clean payouts</p><p className="text-xs text-muted-foreground">{clean.length} events · {money(cleanTotal)} · verified account, no exceptions</p></div>
@@ -127,7 +128,7 @@ export function PayoutQueuePage({ events, now, go, onBulk, blockedIds = new Set(
       </CardHeader><CardContent className="overflow-x-auto p-0">
         <table className="w-full min-w-[760px] text-sm">
           <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Round</th><th className="px-4 py-3 text-right font-medium">Fees from runners</th><th className="px-4 py-3 text-right font-medium">Payout</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" />
+            <th className="px-4 py-3 font-medium">Event</th><th className="px-4 py-3 font-medium">Round</th><th className="px-4 py-3 text-right font-medium">{organizerPaysFees ? "Service fees" : "Fees from runners"}</th><th className="px-4 py-3 text-right font-medium">Payout</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" />
           </tr></thead>
           <tbody>{visible.map(({ e, c, calc }) => {
             const status = eventStatus(e, c);
@@ -207,7 +208,7 @@ function Waterfall({ event, cycle }: { event: ScheduledEvent; cycle?: ScheduledC
     ...(refunds ? [{ label: "Refunds to runners", value: refunds, sign: -1 as const, tone: "bg-destructive/70" }] : []),
     ...(adj ? [{ label: "Refunds after cutoff", value: adj, sign: -1 as const, tone: "bg-destructive/70", hint: "Settled after cutoff, before this transfer" }] : []),
     ...(carried < 0 ? [{ label: "Owed from earlier cycles", value: -carried, sign: -1 as const, tone: "bg-destructive/70", hint: "Earlier refunds exceeded the money held" }] : []),
-    ...(b.feeToDeductSatang ? [{ label: "MyTrails fee this cycle", value: b.feeToDeductSatang, sign: -1 as const, tone: "bg-success", hint: feeFormula }] : []),
+    ...(b.feeToDeductSatang ? [{ label: "Service fees paid by the organizer", value: b.feeToDeductSatang, sign: -1 as const, tone: "bg-success", hint: feeFormula }] : []),
   ];
 
   return <div className="space-y-5">
@@ -234,7 +235,9 @@ function Waterfall({ event, cycle }: { event: ScheduledEvent; cycle?: ScheduledC
         <td className="pt-3 text-right text-xs tabular-nums text-muted-foreground">{b.recoveryDueSatang ? "" : pct(b.payoutSatang)}</td>
       </tr></tfoot>
     </table>
-    <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">Service fees are not part of this payout. The {fromRunners.runners.toLocaleString()} runners in this round paid MyTrails <span className="font-medium text-foreground">{money(fromRunners.total)}</span> at checkout ({money(fromRunners.system)} system fee + {money(fromRunners.processing)} payment processing).</p>
+    {fromRunners.byOrganizer
+      ? <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">Settings has the organizer paying the service fees, so they are taken out of this payout. Runners paid the ticket price only.</p>
+      : <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">Service fees are not part of this payout. The {fromRunners.runners.toLocaleString()} runners in this round paid MyTrails <span className="font-medium text-foreground">{money(fromRunners.total)}</span> at checkout ({money(fromRunners.system)} system fee + {money(fromRunners.processing)} payment processing).</p>}
   </div>;
 }
 
@@ -474,14 +477,16 @@ export function RepaymentsPage({ events, go, now, onAction }: { events: Schedule
     const lastPaid = e.cycles.filter(c => c.committed && c.committed.transferredSatang > 0).at(-1);
     const lateRefunds = lastPaid ? e.transactions.filter(t => t.kind === "refund" && Date.parse(t.settledAt) > Date.parse(lastPaid.window.cutoffAt)) : [];
     const refunded = lateRefunds.reduce((s, t) => s + t.amountSatang, 0);
-    return { e, calc, lastPaid, refunded, count: lateRefunds.length };
+    // What the organizer already sent back no longer comes out of the next round.
+    const repaid = lastPaid ? e.transactions.filter(t => t.kind === "repayment" && Date.parse(t.settledAt) > Date.parse(lastPaid.window.cutoffAt)).reduce((s, t) => s + t.amountSatang, 0) : 0;
+    return { e, calc, lastPaid, refunded, toNet: Math.max(0, refunded - repaid), count: lateRefunds.length };
   }).filter(r => r.refunded > 0 || r.calc.recoveryDueSatang > 0);
-  const owing = rows.filter(r => r.calc.recoveryDueSatang > 0), netted = rows.filter(r => r.calc.recoveryDueSatang === 0);
+  const owing = rows.filter(r => r.calc.recoveryDueSatang > 0), netted = rows.filter(r => r.calc.recoveryDueSatang === 0 && r.toNet > 0);
   const totalOwed = owing.reduce((s, r) => s + r.calc.recoveryDueSatang, 0);
   return <div className="space-y-6">
     <div className="grid gap-4 sm:grid-cols-3">{[
       ["Organizers owe MyTrails", money(totalOwed), `${owing.length} event${owing.length === 1 ? "" : "s"} · refunds exceed the money still held`],
-      ["Netted from the next round", money(netted.reduce((s, r) => s + r.refunded, 0)), `${netted.length} event${netted.length === 1 ? "" : "s"} · no transfer back needed`],
+      ["Netted from the next round", money(netted.reduce((s, r) => s + r.toNet, 0)), `${netted.length} event${netted.length === 1 ? "" : "s"} · no transfer back needed`],
       ["Runners waiting on a repayment", owing.length ? "On hold" : "None", owing.length ? "Refund goes out once the organizer has paid back" : "Every approved refund is covered"],
     ].map(([l, v, n]) => <Card key={l}><CardContent className="p-5"><p className="text-sm text-muted-foreground">{l}</p><p className="mt-2 text-2xl font-bold tabular-nums">{v}</p><p className="mt-1 text-xs text-muted-foreground">{n}</p></CardContent></Card>)}</div>
 
@@ -500,7 +505,7 @@ export function RepaymentsPage({ events, go, now, onAction }: { events: Schedule
 
     <Card><CardHeader><CardTitle className="text-base">Netted from the next round</CardTitle><p className="text-sm text-muted-foreground">Refunds after a transfer that new sales cover. They reduce the next payout — the organizer does not transfer anything.</p></CardHeader>
       <CardContent className="space-y-2">
-        {netted.length ? netted.map(({ e, refunded, count, lastPaid }) => <button key={e.id} onClick={() => go(`/event/${e.id}`)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-left text-sm transition-colors hover:bg-muted/40">
+        {netted.length ? netted.map(({ e, toNet: refunded, count, lastPaid }) => <button key={e.id} onClick={() => go(`/event/${e.id}`)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-left text-sm transition-colors hover:bg-muted/40">
           <span><span className="font-semibold">{e.name}</span><span className="block text-xs text-muted-foreground">{e.organizer} · {count} refund{count === 1 ? "" : "s"} after the {lastPaid ? date(lastPaid.window.payoutDate) : ""} transfer</span></span>
           <span className="font-semibold tabular-nums">−{money(refunded)}</span></button>) : <p className="text-sm text-muted-foreground">Nothing to net off.</p>}
       </CardContent></Card>

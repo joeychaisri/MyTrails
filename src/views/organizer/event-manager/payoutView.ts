@@ -3,6 +3,7 @@ import { eventCalculation, payoutPreview } from "@/lib/payout-scheduled/calculat
 import type { ScheduledCycle, ScheduledEvent, ScheduledTransaction } from "@/lib/payout-scheduled/types";
 import { refundsAwaitingFinance, refundsAwaitingRunner } from "@/lib/linkedEvent";
 import { roundFor, toDateOnly, type RoundsResult } from "@/lib/payoutRounds";
+import { perHeadForRunner, processingFeeFor, type PlatformFeePolicy } from "@/lib/platformFee";
 
 /**
  * What the organizer's Payouts page draws. Two sources produce it:
@@ -17,6 +18,8 @@ export interface ViewRound {
   salesCount: number; salesTotal: number; refunds: ViewLine[];
   carriedIn: number; amount: number; carriedOut: number; status: ViewStatus;
   reference?: string; note?: string;
+  /** Service fees taken out of this round. 0 when the runner pays them. */
+  fees: number;
 }
 export interface PayoutView {
   rounds: ViewRound[]; next?: ViewRound; owed: number; totalTransferred: number; today: string;
@@ -26,14 +29,22 @@ export interface PayoutView {
   live: boolean;
 }
 
-export function fromDates(result: RoundsResult & { today: string }): PayoutView {
-  const rounds: ViewRound[] = result.rounds.map((r) => ({
+export function fromDates(result: RoundsResult & { today: string }, policy?: PlatformFeePolicy): PayoutView {
+  let position = 0;
+  const feesOf = (r: RoundsResult["rounds"][number]) => r.sales.reduce((sum, s) => {
+    const upgrade = s.id.endsWith("-upgrade");
+    if (!upgrade) position++;
+    // Transferred rounds were settled before the organizer started paying.
+    if (policy?.payer !== "organizer" || r.status === "transferred") return sum;
+    return sum + (upgrade ? 0 : perHeadForRunner(position, policy.tiers)) + processingFeeFor(s.amount, policy.processingRatePct);
+  }, 0);
+  const rounds: ViewRound[] = result.rounds.map((r) => { const fees = Math.min(r.amount, feesOf(r)); return {
     payoutDate: r.payoutDate, periodStart: r.periodStart, periodEnd: r.periodEnd,
     salesCount: r.sales.length, salesTotal: r.salesTotal,
     refunds: r.refunds.map((x) => ({ id: x.id, label: `Refund · order ${x.saleId ?? ""}`, amount: x.amount })),
-    carriedIn: r.carriedIn, amount: r.amount, carriedOut: r.carriedOut, status: r.status,
+    carriedIn: r.carriedIn, amount: r.amount - fees, fees, carriedOut: r.carriedOut, status: r.status,
     reference: r.status === "transferred" ? `MT-${r.payoutDate.replace(/-/g, "")}` : undefined,
-  }));
+  }; });
   return { rounds, next: rounds.find((r) => r.payoutDate === result.next?.payoutDate), owed: result.owed, totalTransferred: result.totalTransferred, today: result.today, live: false };
 }
 
@@ -47,6 +58,11 @@ function cycleAmount(event: ScheduledEvent, cycle: ScheduledCycle): number {
   if (cycle.committed) return cycle.committed.transferredSatang;
   if (cycle.snapshot && cycle.status !== "returned") return cycle.snapshot.calculation.payoutSatang;
   return payoutPreview(event, cycle.window.cutoffAt).payoutSatang;
+}
+function cycleFees(event: ScheduledEvent, cycle: ScheduledCycle): number {
+  if (cycle.committed) return cycle.committed.feeDeductedSatang;
+  if (cycle.snapshot && cycle.status !== "returned") return cycle.snapshot.calculation.feeToDeductSatang;
+  return payoutPreview(event, cycle.window.cutoffAt).feeToDeductSatang;
 }
 const cycleStatus = (cycle: ScheduledCycle): ViewStatus =>
   cycle.committed ? "transferred" : cycle.status === "failed" ? "failed" : cycle.status === "recovery" ? "owed" : cycle.status === "open" ? "collecting" : "processing";
@@ -63,7 +79,7 @@ export function fromLedger(event: ScheduledEvent, now: string, orders: Order[]):
       payoutDate: c.window.payoutDate, periodStart: window.periodStart, periodEnd: window.periodEnd,
       salesCount: sales.length, salesTotal: baht(sales.reduce((s, t) => s + t.amountSatang, 0)),
       refunds: inWindow.filter((t) => t.kind === "refund").map(refundLine),
-      carriedIn: 0, carriedOut: 0, amount: baht(cycleAmount(event, c)), status: cycleStatus(c),
+      carriedIn: 0, carriedOut: 0, amount: baht(cycleAmount(event, c)), fees: baht(cycleFees(event, c)), status: cycleStatus(c),
       reference: c.transfer?.reference,
       note: c.status === "failed" ? c.returnReason : c.committed && !c.committed.transferredSatang ? "Closed without a transfer" : undefined,
     };
@@ -75,7 +91,7 @@ export function fromLedger(event: ScheduledEvent, now: string, orders: Order[]):
   const upcoming = new Map<string, ViewRound>();
   const roundAt = (date: string) => {
     const w = roundFor(date);
-    if (!upcoming.has(w.payoutDate)) upcoming.set(w.payoutDate, { ...w, salesCount: 0, salesTotal: 0, refunds: [], carriedIn: 0, amount: 0, carriedOut: 0, status: w.periodEnd < today ? "scheduled" : "collecting" });
+    if (!upcoming.has(w.payoutDate)) upcoming.set(w.payoutDate, { ...w, salesCount: 0, salesTotal: 0, refunds: [], carriedIn: 0, amount: 0, fees: 0, carriedOut: 0, status: w.periodEnd < today ? "scheduled" : "collecting" });
     return upcoming.get(w.payoutDate)!;
   };
   for (const t of later) {
@@ -93,7 +109,7 @@ export function fromLedger(event: ScheduledEvent, now: string, orders: Order[]):
   // opened rounds will pay and the refunds already promised. The ledger is the single source,
   // so the organizer's "you owe" figure can never drift from the admin Repayments page.
   const pendingTotal = pending.reduce((s, o) => s + o.refund!.amount, 0);
-  const reserved = rounds.reduce((s, r, i) => s + (cycles[i].committed ? 0 : r.amount), 0);
+  const reserved = rounds.reduce((s, r, i) => s + (cycles[i].committed ? 0 : r.amount + r.fees), 0);
   let free = baht(eventCalculation(event).cashBalanceSatang) - reserved - pendingTotal;
   // A round finance has not locked yet gives way first, exactly as the admin queue does.
   const lastCycle = cycles.at(-1), held = lastCycle && !lastCycle.committed && !(lastCycle.snapshot && lastCycle.status !== "returned") ? rounds.at(-1) : undefined;
@@ -101,9 +117,13 @@ export function fromLedger(event: ScheduledEvent, now: string, orders: Order[]):
   const sorted = [...upcoming.values()].sort((a, b) => a.payoutDate.localeCompare(b.payoutDate));
   const netOf = (r: ViewRound) => r.salesTotal - r.refunds.reduce((s, x) => s + x.amount, 0);
   let carry = sorted.reduce((s, r) => s + netOf(r), 0) - free;
+  let feesTaken = rounds.reduce((s, r) => s + r.fees, 0);
   const projected = sorted.map((r) => {
     const net = netOf(r) - carry;
-    const round = { ...r, carriedIn: Math.max(0, carry), amount: Math.max(0, net), carriedOut: Math.max(0, -net) };
+    const due = baht(eventCalculation(event, `${r.periodEnd}T23:59:59.999+07:00`).feeDueSatang) - feesTaken;
+    const fees = Math.min(Math.max(0, net), Math.max(0, due));
+    feesTaken += fees;
+    const round = { ...r, carriedIn: Math.max(0, carry), amount: Math.max(0, net) - fees, fees, carriedOut: Math.max(0, -net) };
     carry = round.carriedOut;
     return round;
   });

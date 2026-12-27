@@ -3,9 +3,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { EventsProvider } from "@/contexts/EventsContext";
+import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
+import { Button } from "@/components/ui/button";
 import NotFound from "./pages/NotFound";
 import AuthView from "./views/organizer/AuthView";
 import DashboardView from "./views/organizer/DashboardView";
@@ -32,7 +33,9 @@ const ProtectedRoute = ({
   children: ReactNode;
   allowedRole?: "organizer" | "admin";
 }) => {
-  const { role, authReady } = useAuth();
+  const { role, authReady, organizerId, logout } = useAuth();
+  const { organizers } = useEventsStore();
+  const navigate = useNavigate();
   // Supabase restores the session async — don't bounce a deep link before we know.
   if (!authReady) {
     return (
@@ -43,6 +46,15 @@ const ProtectedRoute = ({
   }
   const effectiveRole = role ?? "organizer";
   if (allowedRole === "admin" && effectiveRole !== "admin") return <Navigate to="/organizer/dashboard" replace />;
+  if (effectiveRole === "organizer" && organizers.find((o) => o.id === (organizerId ?? "org1"))?.status === "suspended") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center">
+        <h1 className="text-xl font-semibold text-foreground">This account is suspended</h1>
+        <p className="max-w-md text-muted-foreground">You cannot use the organizer portal until MyTrails reactivates the account. Contact MyTrails if you think this is a mistake.</p>
+        <Button variant="outline" onClick={() => { logout(); navigate("/organizer/login"); }}>Log out</Button>
+      </div>
+    );
+  }
   return <>{children}</>;
 };
 

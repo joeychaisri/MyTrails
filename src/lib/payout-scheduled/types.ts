@@ -1,9 +1,13 @@
+import type { FeeTier } from "@/lib/platformFee";
+
 export type MoneySatang = number;
 // 7 / 22: one payout a month on the organizer's chosen day (earlier demos).
 // 10 / 25: every event is paid on both days (agreed 25 Dec 2026).
 export type PayDay = 7 | 22 | 10 | 25;
 export interface ScheduledTransaction { id: string; kind: "sale" | "refund" | "repayment"; amountSatang: MoneySatang; settledAt: string; registrationId?: string }
-export interface ScheduledPolicy { payDay: PayDay; feePerParticipantSatang: MoneySatang; minimumParticipants: number; countBasis: "ever-paid" }
+/** While this span is on, service fees come out of the payout: sales settled in (after, until]. */
+export interface OrganizerFeeSpan { after: string; until?: string; tiers: FeeTier[]; processingRatePct: number }
+export interface ScheduledPolicy { payDay: PayDay; feePerParticipantSatang: MoneySatang; minimumParticipants: number; countBasis: "ever-paid"; organizerFees?: OrganizerFeeSpan[] }
 export interface CommittedCycle { id: string; cutoffAt: string; feeDeductedSatang: MoneySatang; transferredSatang: MoneySatang }
 export interface ScheduledCalculation {
   paidParticipants: number; salesSatang: MoneySatang; refundsSatang: MoneySatang; repaymentsSatang: MoneySatang;

@@ -8,6 +8,7 @@ import Logo from "@/components/Logo";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { Registration, RegistrationStatus } from "@/data/mockData";
 import { dataSource } from "@/lib/dataSource";
+import { loadCases } from "@/lib/moneyCases";
 import { getSupabase } from "@/lib/supabaseClient";
 import { rpcLookupRegistration } from "@/lib/supabaseAdapter";
 import { fmtTHB } from "./RegisterFlow";
@@ -49,7 +50,12 @@ const LookupPage = () => {
   const event = registration ? getEvent(registration.eventId) : undefined;
   const category = event?.categories.find((c) => c.id === registration?.categoryId);
   const ticket = category?.tickets.find((t) => t.id === registration?.ticketId);
-  const status = registration ? STATUS_COPY[registration.status] : undefined;
+  // An approved refund that finance has not paid yet is kept with the organizer's order cases.
+  const refundCase = registration?.status === "confirmed" ? loadCases(registration.eventId)[registration.code]?.refund : undefined;
+  const refunding = refundCase && (refundCase.status === "link_sent" || refundCase.status === "runner_confirmed");
+  const status = registration
+    ? refunding ? { label: "Refund in progress", className: "bg-warning text-warning-foreground" } : STATUS_COPY[registration.status]
+    : undefined;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

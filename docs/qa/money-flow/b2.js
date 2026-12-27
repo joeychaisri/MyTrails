@@ -174,13 +174,13 @@ const asOrg = async p => p.evaluate(() => localStorage.setItem('mt_role', 'organ
     expect(a.replace(/THB |\.00/g, '') === on.replace('฿', ''), `two sides differ: organizer ${on} admin ${a}`);
     return `รอบ 25 ม.ค. ยัง ${on} ทั้งสองฝั่ง · 1,800 ที่นักวิ่งจ่ายเข้ารอบ 10 ก.พ. เป็น 12,400 และอยู่ในบัญชีกลางของแอดมิน`;
   });
-  await t('X8-06', 'นักวิ่ง → ผู้จัด → แอดมิน → นักวิ่ง', J, 'คืนเงินใบสมัครจริง: นักวิ่งค้นหาแล้วเห็นสถานะระหว่างคืนเงินและหลังคืนเงิน', async p => {
+  await t('X8-06', 'นักวิ่ง → ผู้จัด → แอดมิน → นักวิ่ง', J, 'คืนเงินใบสมัครจริง: นักวิ่งเห็น Refund in progress แล้วเป็น Refunded และที่นั่งกลับมาขายได้', async p => {
     await fill(p); await next(p); await payCard(p); const c = await code(p); await asOrg(p); await p.go(ORD);
     await p.getByRole('row', { name: /Anan Test/ }).first().click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(400); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(400);
     await lookup(p, c); const mid = await p.txt(); await asOrg(p); await p.go(ORD); await p.getByRole('button', { name: 'Demo: runner confirms' }).click(); await p.waitForTimeout(300);
     await p.evaluate(() => localStorage.setItem('mt_role', 'admin')); await p.go('/organizer/admin?page=financials&view=' + encodeURIComponent('/refunds')); await p.getByRole('button', { name: 'Record refund paid' }).click(); await p.waitForTimeout(400);
     await lookup(p, c); const end = await p.txt(); const st = x => x.match(/(Confirmed|Refunded|Refund in progress|Pending refund)/)?.[0];
-    if (st(end) !== 'Refunded') obs('ผู้จัดอนุมัติและแอดมินจ่ายคืนครบแล้ว แต่นักวิ่งค้นหาใบสมัครยังเห็น ' + st(end) + ' (ระหว่างคืนเงินเห็น ' + st(mid) + ') หน้าสถานะคืนเงินของนักวิ่งยังไม่มี');
+expect(/Refund in progress/.test(mid) && st(end) === 'Refunded', st(mid) + ' then ' + st(end)); await p.go('/events/1/preview'); await has(p, /Spots Filled 423 \/ 600/, 'seat not released');
     return st(mid) + ' → ' + st(end);
   });
   await t('O5-07', 'ผู้จัด', 'O5 เปลี่ยนระยะ (เพิ่ม)', 'ระยะใหม่เต็มแล้ว: เปลี่ยนไม่ได้', async p => {

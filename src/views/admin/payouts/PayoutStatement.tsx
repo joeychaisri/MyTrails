@@ -49,7 +49,7 @@ export default function PayoutStatement({event,cycle}:{event:ScheduledEvent;cycl
     ["Refunds this period",money(total("refund"))],
     ["Organizer payments this period",money(total("repayment"))],
     ["Post-cutoff refund adjustment",money(snapshot?.calculation.postCutoffRefundAdjustmentSatang??0)],
-    ["Service fees paid by runners",money(fromRunners.total)+" · not deducted"],
+    fromRunners.byOrganizer?["Service fees paid by you",money(cycle.committed.feeDeductedSatang)+" · deducted"]:["Service fees paid by runners",money(fromRunners.total)+" · not deducted"],
     ["Transferred this cycle",money(cycle.committed.transferredSatang)],
     ["Total transferred to date",money(previous.reduce((s,c)=>s+c.committed!.transferredSatang,0)+cycle.committed.transferredSatang)],
     ["Receiving account",snapshot?.bankAccount??event.bankAccount],

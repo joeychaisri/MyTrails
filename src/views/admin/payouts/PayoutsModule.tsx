@@ -8,7 +8,8 @@ import { useLinkedOrders } from "@/hooks/data/useLinkedOrders";
 import { LINKED_LEDGER_EVENT_ID, LINKED_ORGANIZER_EVENT_ID, refundsAwaitingFinance } from "@/lib/linkedEvent";
 import { saveCase } from "@/lib/moneyCases";
 import type { Order } from "@/data/mockData";
-import { freshLedger, loadLedger, payRunnerRefund, saveLedger, syncLinkedSales } from "./ledgerStore";
+import { useEventsStore } from "@/contexts/EventsContext";
+import { freshLedger, loadLedger, payRunnerRefund, saveLedger, applyFeePolicy, syncLinkedSales } from "./ledgerStore";
 import type { ScheduledAction, ScheduledActor, ScheduledDemoState } from "@/lib/payout-scheduled/types";
 import { DEMO_NOW, OPERATOR, demoSeed } from "./seed";
 import { date, exceptionsFor, money } from "./shared";
@@ -60,13 +61,14 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
   const save = (next: { state: ScheduledDemoState; now: string }) => { setData(next); saveLedger(next); };
   // The linked organizer event: bring in sales the organizer side recorded, and know which
   // runner refunds are confirmed but not paid yet (they hold that event's payout).
+  const { settings, cancelRegistration } = useEventsStore();
   const { orders: linkedOrders, refresh: refreshLinked } = useLinkedOrders();
   useEffect(() => {
-    const synced = syncLinkedSales({ state, now }, linkedOrders);
+    const synced = applyFeePolicy(syncLinkedSales({ state, now }, linkedOrders), settings.fee);
     if (synced.state !== state) save(synced);
     // Runs when the organizer's orders change; `state` is read fresh on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedOrders]);
+  }, [linkedOrders, settings.fee]);
   const unpaidRefunds = refundsAwaitingFinance(linkedOrders);
   const blocked = unpaidRefunds.length ? new Map([[LINKED_LEDGER_EVENT_ID, `${unpaidRefunds.length} runner refund${unpaidRefunds.length === 1 ? " is" : "s are"} confirmed and not paid yet. Pay ${unpaidRefunds.length === 1 ? "it" : "them"} first so this payout is correct.`]]) : new Map<string, string>();
   const payRefund = (order: Order) => {
@@ -75,6 +77,8 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
       save(payRunnerRefund({ state, now }, order));
       const stamp = new Date(Date.parse(now) + 7 * 3600_000).toISOString().slice(0, 19).replace("T", " ");
       saveCase(LINKED_ORGANIZER_EVENT_ID, order.id, { refund: { ...order.refund!, status: "refunded" } }, { timestamp: stamp, type: "payment", description: "การเงิน MyTrails คืนเงินให้นักวิ่งแล้ว", amount: order.refund!.amount, actor: "MyTrails finance" });
+      // A real registration: the runner's lookup shows Refunded and the seat goes back on sale.
+      if (order.registrationId) cancelRegistration(order.registrationId, order.refund!.percent);
       refreshLinked();
       setNotice(`Refund to ${order.buyerName} recorded as paid. The organizer's order now shows Refunded.`);
     } catch (e) { setError(e instanceof Error ? e.message : "The refund could not be recorded."); }
@@ -122,7 +126,7 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
     if (failed.length) setError(`${done} done. Not completed — ${failed.join(" · ")}`);
     else setNotice(bulk.kind === "approve" ? `${done} payouts approved and locked for transfer.` : `${done} transfers recorded from the bank upload. Statements are ready for organizers.`);
   };
-  const reset = () => { save(syncLinkedSales(fresh(), linkedOrders)); setError(""); setNotice("Payout data reset to the starting point. Refunds and distance changes the organizer opened are kept."); go("/queue"); };
+  const reset = () => { save(applyFeePolicy(syncLinkedSales(fresh(), linkedOrders), settings.fee)); setError(""); setNotice("Payout data reset to the starting point. Refunds and distance changes the organizer opened are kept."); go("/queue"); };
 
   const event = section === "event" ? state.events.find(e => e.id === a) : undefined;
   const cycle = event ? (b ? event.cycles.find(c => c.id === b) : event.cycles.at(-1)) : undefined;
