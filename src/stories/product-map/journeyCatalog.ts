@@ -142,7 +142,7 @@ export const journeys: ProductJourney[] = [
     uxStatus: "draft",
     verification: "untested",
     updatedDate: "14 Jul 2026",
-    note: "Card and PromptPay are simulated; the registration record is real on the deployed Supabase demo.",
+    note: "Card and PromptPay are simulated; the registration record is real on the deployed Supabase demo. 27 Dec 2026 (branch feat/money-flow-per-head): service fees and the total are shown before paying, the Pong Yaeng page registers through this flow, and /refund-policy tells runners to contact us for refunds and distance changes.",
     gaps: [
       gap("j3-registration-blocked", "Registration blocked states", "Cover sold out, ticket-window closed and duplicate-registration messages.", "missing-state", "core", "/events/1/register"),
       gap("j3-card-failure", "Card failure and retry", "Show declined and insufficient-funds feedback with a clear retry path.", "missing-state", "core", "/events/1/register"),
@@ -325,10 +325,9 @@ export const journeys: ProductJourney[] = [
     verification: "needs-retest",
     verifiedDate: "15 Jul 2026",
     updatedDate: "25 Dec 2026",
-    note: "25 Dec 2026 (branch feat/money-flow-per-head): Payouts page for the 10th/25th rounds, refund approval with a runner link, and distance change with a pay link were added from the meeting with the PO; the refund channel is left open. UX still awaits sign-off; the payout account moved to O2. 29 Oct: each Orders status tab is pinned. Order (Direction 2) stays available as an alternative for the client to choose; it is pinned under Experiments. Order (Direction 2) labels are now English with the same status wording as Orders (Finance).",
+    note: "25 Dec 2026 (branch feat/money-flow-per-head): Payouts page for the 10th/25th rounds, refund approval, and distance change were added from the meeting with the PO. 27 Dec 2026: runners no longer confirm or pay through links — they contact us; refunds go to the bank account the organizer enters, and the difference is requested by email. UX still awaits sign-off; the payout account moved to O2. 29 Oct: each Orders status tab is pinned. Order (Direction 2) stays available as an alternative for the client to choose; it is pinned under Experiments. Order (Direction 2) labels are now English with the same status wording as Orders (Finance).",
     gaps: [
       gap("j8-slip-verdict", "Slip-verification outcomes", "Show approve, reject and empty-queue results after the organizer reviews a PromptPay slip.", "missing-outcome", "core", "/organizer/events/1/orders"),
-      gap("j8-refund-channel", "Refund channel", "Decide how the runner receives a refund (card reversal or bank account) after the ThaiRun test, then add it to the refund request.", "missing-state", "core", "/organizer/events/1/orders"),
       gap("j8-event-cancel-refund", "Refund everyone when an event is cancelled", "Add the bulk refund path for a cancelled event.", "missing-state", "supporting", "/organizer/events/1/orders"),
     ],
     screens: [
@@ -339,8 +338,8 @@ export const journeys: ProductJourney[] = [
       screen("Orders · Issues", "Orders flagged with an issue or a TRC to edit", "organizer-o7-·-orders-money--orders-issues", "/organizer/events/1/orders"),
       screen("Orders · Refunds", "Refunded, refund-pending and refund-issue orders", "organizer-o7-·-orders-money--orders-refunds", "/organizer/events/1/orders"),
       screen("Payouts", "See the next payout, what was transferred and each round's sales and refunds", "organizer-o7-·-orders-money--payouts", "/organizer/events/1/payouts"),
-      screen("Refund approval", "Approve a refund, choose the amount and send the runner a link", "organizer-o7-·-orders-money--refund-approval", "/organizer/events/1/orders"),
-      screen("Change distance", "Move a runner to another distance and collect the difference by link", "organizer-o7-·-orders-money--distance-change", "/organizer/events/1/orders"),
+      screen("Refund approval", "Approve a refund, choose the amount and enter the runner's bank account", "organizer-o7-·-orders-money--refund-approval", "/organizer/events/1/orders"),
+      screen("Change distance", "Move a runner to another distance and email how to pay the difference", "organizer-o7-·-orders-money--distance-change", "/organizer/events/1/orders"),
       screen("Orders · Special", "Sponsor, VIP and will-not-start orders", "organizer-o7-·-orders-money--orders-special", "/organizer/events/1/orders"),
     ],
   },

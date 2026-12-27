@@ -27,7 +27,7 @@ interface PaymentModalProps {
   onSave: (paymentInfo: PaymentInfo) => void;
 }
 
-const banks = [
+export const banks = [
   { value: "kbank", label: "Kasikornbank (KBank)" },
   { value: "scb", label: "Siam Commercial Bank (SCB)" },
   { value: "bbl", label: "Bangkok Bank (BBL)" },

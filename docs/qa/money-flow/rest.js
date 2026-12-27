@@ -114,7 +114,7 @@ const dialog = p => p.getByRole('dialog');
       const row = p.getByRole('row', { name: new RegExp(id) }).first(); if (!(await row.count())) continue;
       await row.click(); await p.waitForTimeout(250);
       const b = p.getByRole('button', { name: 'Refund', exact: true });
-      if (await b.isEnabled()) { await b.click(); await p.waitForTimeout(250); await p.locator('#refund-100').click(); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(350); }
+      if (await b.isEnabled()) { await b.click(); await p.waitForTimeout(250); await p.locator('#refund-100').click(); await okRefund(p); await p.waitForTimeout(350); }
       else await p.keyboard.press('Escape');
     }
     await p.go(PAY);
@@ -125,10 +125,10 @@ const dialog = p => p.getByRole('dialog');
   });
 
   J = 'O4 คืนเงิน';
-  await t('O4-01', 'organizer', J, 'คืน 70% ตามนโยบายปกติ', async p => {
+  await t('O4-01', 'organizer', J, 'คืนตามนโยบาย: งาน 30 ส.ค. แจ้งเดือน ม.ค. ได้ 100% หักค่าดำเนินการ 250', async p => {
     await p.go(ORD); await refund(p, 'ORD-001');
-    await has(p, /Refund 70% ฿1,750/); await has(p, /Runner gets back ฿1,750/); await has(p, /Service fees the runner paid \(฿150\) Not refunded/);
-    return 'ตั๋ว 2,500 คืน 1,750 ค่าบริการ 150 ไม่คืน';
+    await has(p, /Processing fee −฿250 Refund 100% ฿2,250/); await has(p, /Runner gets back ฿2,250/); await has(p, /Service fees the runner paid \(฿150\) Not refunded/);
+    return 'ตั๋ว 2,500 คืน 2,250 ค่าบริการ 150 ไม่คืน';
   });
   await t('O4-02', 'organizer', J, 'เลือกเหตุผลกรณีพิเศษ ระบบตั้งเป็น 100%', async p => {
     await p.go(ORD); await refund(p, 'ORD-001');
@@ -141,7 +141,7 @@ const dialog = p => p.getByRole('dialog');
     await p.locator('#refund-custom').click(); await p.waitForTimeout(200);
     await has(p, /Refund 50% ฿1,250/);
     await p.getByLabel('Custom refund percentage').fill('0'); await p.waitForTimeout(200);
-    expect(await p.getByRole('button', { name: /Approve and send link/ }).isDisabled(), 'should be disabled at 0%');
+    expect(await p.getByRole('button', { name: 'Approve refund' }).isDisabled(), 'should be disabled at 0%');
     return '50% = 1,250 และ 0% ปุ่มถูกปิด';
   });
   await t('O4-04', 'organizer', J, 'เงินของออเดอร์โอนไปแล้ว: บอกว่าจะหักจากรอบไหน', async p => {
@@ -154,32 +154,30 @@ const dialog = p => p.getByRole('dialog');
     await has(p, /still held by MyTrails/); await has(p, /comes out of your 10 Feb payout before it is transferred/);
     return 'ออเดอร์ 17 ม.ค. ยังไม่โอน หักจากรอบ 10 ก.พ. ก่อนโอน';
   });
-  await t('O4-06', 'organizer', J, 'ช่องทางรับเงินคืนเว้นไว้ตามที่ตกลง', async p => {
-    await p.go(ORD); await refund(p, 'ORD-001');
-    await has(p, /How the runner receives the money — not decided yet/); await has(p, /ThaiRun/);
-    return 'มีกรอบบอกว่ายังไม่ตัดสิน';
+  await t('O4-06', 'organizer', J, 'ต้องกรอกบัญชีรับเงินคืนของนักวิ่งก่อนอนุมัติ', async p => {
+    await p.go(ORD); await refund(p, 'ORD-001'); const ok = p.getByRole('button', { name: 'Approve refund' });
+    await ok.click(); await has(p, /Choose the runner's bank/); await fillPayTo(p); await p.locator('#refund-account').fill('12'); await ok.click(); await has(p, /10 to 15 digits/);
+    await p.locator('#refund-account').fill('222-3-44455-6'); await p.locator('#refund-name').fill(''); await ok.click(); await has(p, /Enter the account name/); expect(await dialog(p).count() === 1, 'dialog closed');
+    return 'ไม่เลือกธนาคาร เลขบัญชีผิด และไม่มีชื่อบัญชี อนุมัติไม่ได้ทั้ง 3 แบบ';
   });
-  await t('O4-07', 'organizer', J, 'ส่งลิงก์ → นักวิ่งยืนยัน → การเงินคืนเงิน ครบทุกสถานะ', async p => {
-    await p.go(ORD); await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
-    await has(p, /Link sent · waiting for runner/); await has(p, /mytrails\.run\/r\/ord001/);
+  await t('O4-07', 'organizer', J, 'อนุมัติคืนเงิน → การเงินจ่าย ครบทุกสถานะ ไม่มีลิงก์ให้นักวิ่ง', async p => {
+    await p.go(ORD); await refund(p, 'ORD-001'); await okRefund(p); await p.waitForTimeout(500);
+    await has(p, /Approved · waiting for MyTrails to pay/); await has(p, /Pay to .*SCB.* 222-3-44455-6 · Somchai Jaidee/); await hasNot(p, /mytrails\.run|Demo: runner/);
     expect(/Pending refund/.test(await p.getByRole('row', { name: /ORD-001/ }).first().innerText()), 'order status pending refund');
-    await p.getByRole('button', { name: 'Demo: runner confirms' }).click(); await p.waitForTimeout(300);
-    await has(p, /Runner confirmed · refund in progress/);
     await p.getByRole('button', { name: 'Demo: finance pays the runner' }).click(); await p.waitForTimeout(300);
     expect(/Refunded/.test(await p.getByRole('row', { name: /ORD-001/ }).first().innerText()), 'order status refunded');
-    await openOrder(p, 'ORD-001');
-    await has(p, /อนุมัติคืนเงิน 70%/); await has(p, /นักวิ่งยืนยันขอคืนเงินผ่านลิงก์/); await has(p, /การเงินคืนเงินให้นักวิ่งแล้ว/);
-    return 'สถานะออเดอร์เป็น Refunded และประวัติครบ 3 ขั้น';
+    await openOrder(p, 'ORD-001'); await has(p, /อนุมัติคืนเงิน 100%/); await has(p, /การเงินคืนเงินให้นักวิ่งแล้ว/);
+    return 'Pending refund → Refunded พร้อมประวัติและบัญชีที่จ่าย';
   });
   await t('O4-08', 'organizer', J, 'ยอดรอบโอนลดตามเงินคืน', async p => {
-    await p.go(ORD); await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
+    await p.go(ORD); await refund(p, 'ORD-001'); await okRefund(p); await p.waitForTimeout(500);
     await p.go(PAY);
-    await has(p, /Next payout ฿8,850/); await has(p, /Refund · order ORD-001 −฿1,750/); await has(p, /1 refund is in progress/);
-    return '10,600 − 1,750 = 8,850';
+    await has(p, /Next payout ฿8,350/); await has(p, /Refund · order ORD-001 −฿2,250/); await has(p, /1 refund is in progress/);
+    return '10,600 − 2,250 = 8,350';
   });
   await t('O4-09', 'organizer', J, 'ยกเลิกคำขอ: สถานะออเดอร์และยอดรอบโอนกลับเหมือนเดิม', async p => {
     await p.go(ORD); const before = await p.getByRole('row', { name: /ORD-001/ }).first().innerText();
-    await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
+    await refund(p, 'ORD-001'); await okRefund(p); await p.waitForTimeout(500);
     await p.locator('li', { hasText: 'Refund · ORD-001' }).getByRole('button', { name: 'Cancel' }).click(); await p.waitForTimeout(300);
     const after = await p.getByRole('row', { name: /ORD-001/ }).first().innerText();
     expect(/TRC issued/.test(after) && !/Pending refund/.test(after), 'status not restored: ' + after.slice(0, 120));
@@ -187,7 +185,7 @@ const dialog = p => p.getByRole('dialog');
     return 'กลับเป็นสถานะเดิม ยอดรอบโอนกลับเป็น 10,600';
   });
   await t('O4-10', 'organizer', J, 'ขอคืนซ้ำไม่ได้ และออเดอร์ที่ยังไม่จ่ายขอคืนไม่ได้', async p => {
-    await p.go(ORD); await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
+    await p.go(ORD); await refund(p, 'ORD-001'); await okRefund(p); await p.waitForTimeout(500);
     await openOrder(p, 'ORD-001'); expect(await p.getByRole('button', { name: 'Refund', exact: true }).isDisabled(), 'second refund should be disabled'); await p.keyboard.press('Escape');
     await openOrder(p, 'ORD-009'); expect(await p.getByRole('button', { name: 'Refund', exact: true }).isDisabled(), 'unpaid refund should be disabled');
     return 'ปุ่ม Refund ถูกปิดทั้งสองกรณี';
@@ -200,26 +198,38 @@ const dialog = p => p.getByRole('dialog');
     await has(p, /Sales 16 Jan – 31 Jan · 5 registrations/);
     return 'รอบ 10 ก.พ. นับ 5 ออเดอร์ที่จ่ายผ่านระบบ ไม่นับ VIP 3,000';
   });
+  await t('O4-13', 'organizer', J, 'เปอร์เซ็นต์เปลี่ยนตามวันที่นักวิ่งติดต่อมา ไม่ใช่วันที่กดอนุมัติ', async p => {
+    await p.go('/organizer/events/1/orders'); await refund(p, 'ORD-001');
+    await has(p, /Policy refund is 70% until 13 Feb 2027/); await has(p, /Refund 70% ฿1,750/);
+    await p.locator('#refund-contacted').fill('2026-10-26'); await p.waitForTimeout(200); await has(p, /100% until 26 Oct 2026/); await has(p, /Runner gets back ฿2,250/);
+    await p.locator('#refund-contacted').fill('2026-10-27'); await p.waitForTimeout(200); await has(p, /Runner gets back ฿1,750/);
+    return 'งาน 1 พ.ค. 2027: แจ้ง 26 ต.ค. ได้ 2,250 · แจ้ง 27 ต.ค. ได้ 1,750';
+  });
+  await t('O4-14', 'organizer', J, 'วันที่ติดต่อเป็นวันในอนาคต หรือเว้นว่าง อนุมัติไม่ได้', async p => {
+    await p.go(ORD); await refund(p, 'ORD-001'); await fillPayTo(p); const ok = p.getByRole('button', { name: 'Approve refund' });
+    for (const v of ['2027-06-30', '']) { await p.locator('#refund-contacted').fill(v); await ok.click(); await p.waitForTimeout(200); await has(p, /It cannot be in the future/); expect(await dialog(p).count() === 1, 'closed'); }
+    return 'ขึ้นข้อความให้กรอกวันที่ และหน้าต่างไม่ปิด';
+  });
   await t('O4-11', 'organizer', J, 'ปิดหน้าแล้วเปิดใหม่ คำขอยังอยู่', async p => {
-    await p.go(ORD); await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
+    await p.go(ORD); await refund(p, 'ORD-001'); await okRefund(p); await p.waitForTimeout(500);
     await p.reload(); await p.waitForTimeout(900);
-    await has(p, /Refund · ORD-001 · Somchai Jaidee/); await has(p, /Link sent · waiting for runner/);
+    await has(p, /Refund · ORD-001 · Somchai Jaidee/); await has(p, /Approved · waiting for MyTrails to pay/);
     return 'คำขอและสถานะยังอยู่หลังรีโหลด';
   });
 
   J = 'O5 เปลี่ยนระยะ';
   const distance = async (p, id, to) => { await openOrder(p, id); await p.getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(400); if (to) { await p.locator('#new-distance').click(); await p.getByRole('option', { name: to }).first().click(); await p.waitForTimeout(300); } };
-  await t('O5-01', 'organizer', J, 'เปลี่ยนไประยะที่แพงกว่า: คิดส่วนต่างและสร้างลิงก์ ระยะยังไม่เปลี่ยน', async p => {
-    await p.go(ORD); await distance(p, 'ORD-004', /100K/);
-    await has(p, /Runner pays the difference ฿1,200/); await has(p, /The distance changes after the runner pays/);
-    await p.getByRole('button', { name: /Create payment link/ }).click(); await p.waitForTimeout(500);
-    await has(p, /Waiting for payment/); await has(p, /mytrails\.run\/p\/ord004/); await has(p, /Runner stays on 50K Trail until paid/);
+  await t('O5-01', 'organizer', J, 'เปลี่ยนไประยะที่แพงกว่า: เห็นอีเมลที่จะส่ง ระยะยังไม่เปลี่ยนจนกว่าจะบันทึกรับเงิน', async p => {
+    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await has(p, /Runner pays the difference ฿1,200/);
+    const mail = await p.getByTestId('distance-email').innerText(); expect(/To prasert@email\.com/.test(mail) && /Pay ฿1,200 to move to 100K Ultra/.test(mail) && /reply to this email with the slip/.test(mail), mail);
+    await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
+    await has(p, /Email sent · waiting for payment/); await has(p, /runner stays on 50K Trail until paid/); await hasNot(p, /mytrails\.run/);
     expect(/50K Trail/.test(await p.getByRole('row', { name: /ORD-004/ }).first().innerText()), 'category must stay 50K');
-    return 'ส่วนต่าง 1,200 ออเดอร์ยังเป็น 50K Trail';
+    return 'ส่วนต่าง 1,200 ส่งอีเมลถึงนักวิ่ง ออเดอร์ยังเป็น 50K Trail';
   });
   await t('O5-02', 'organizer', J, 'นักวิ่งจ่ายส่วนต่าง: ระยะและยอดในออเดอร์เปลี่ยน และเงินเข้ารอบโอน', async p => {
-    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Create payment link/ }).click(); await p.waitForTimeout(500);
-    await p.getByRole('button', { name: 'Demo: runner pays' }).click(); await p.waitForTimeout(400);
+    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
+    await p.getByRole('button', { name: 'Record payment received' }).click(); await p.waitForTimeout(400);
     const row = await p.getByRole('row', { name: /ORD-004/ }).first().innerText();
     expect(/100K Ultra/.test(row) && /3,000/.test(row), 'order should be 100K ฿3,000: ' + row.slice(0, 140));
     await has(p, /Distance changed/); await has(p, /Reassign the BIB number/);
@@ -227,10 +237,10 @@ const dialog = p => p.getByRole('dialog');
     await has(p, /Sales 16 Jan – 31 Jan · 6 registrations/); await has(p, /Next payout ฿11,800/);
     return 'ออเดอร์เป็น 100K Ultra 3,000 บาท และส่วนต่าง 1,200 เข้ารอบ 10 ก.พ. เป็น 11,800';
   });
-  await t('O5-03', 'organizer', J, 'ลิงก์หมดอายุ: ระยะไม่เปลี่ยน และสร้างลิงก์ใหม่ได้', async p => {
-    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Create payment link/ }).click(); await p.waitForTimeout(500);
-    await p.getByRole('button', { name: 'Demo: link expires' }).click(); await p.waitForTimeout(300);
-    await has(p, /Link expired/);
+  await t('O5-03', 'organizer', J, 'ยกเลิกคำขอเปลี่ยนระยะ: ระยะไม่เปลี่ยน และขอใหม่ได้', async p => {
+    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
+    await p.locator('li', { hasText: 'Distance · ORD-004' }).getByRole('button', { name: 'Cancel' }).click(); await p.waitForTimeout(300);
+    await has(p, /Cancelled/);
     expect(/50K Trail/.test(await p.getByRole('row', { name: /ORD-004/ }).first().innerText()), 'category must stay');
     await openOrder(p, 'ORD-004'); expect(await p.getByRole('button', { name: 'Change distance', exact: true }).isEnabled(), 'can retry');
     return 'ยังเป็น 50K Trail และกด Change distance ใหม่ได้';
@@ -244,7 +254,7 @@ const dialog = p => p.getByRole('dialog');
     return 'ออเดอร์เป็น 50K Trail ไม่มีเงินคืน';
   });
   await t('O5-05', 'organizer', J, 'ระหว่างรอจ่ายส่วนต่าง ขอเปลี่ยนซ้ำไม่ได้', async p => {
-    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Create payment link/ }).click(); await p.waitForTimeout(500);
+    await p.go(ORD); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
     await openOrder(p, 'ORD-004'); expect(await p.getByRole('button', { name: 'Change distance', exact: true }).isDisabled(), 'should be disabled while awaiting');
     return 'ปุ่ม Change distance ถูกปิด';
   });
@@ -269,10 +279,10 @@ const dialog = p => p.getByRole('dialog');
     return 'กดแล้วไปหน้า Payouts ของงานนั้น';
   });
   await t('O3-02', 'organizer', J, 'อนุมัติคืนเงินแล้ว มีแจ้งเตือนเรื่องคืนเงิน', async p => {
-    await p.go(ORD); await refund(p, 'ORD-001'); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(500);
+    await p.go(ORD); await refund(p, 'ORD-001'); await okRefund(p); await p.waitForTimeout(500);
     await p.go('/organizer/dashboard'); await p.getByRole('button', { name: 'Notifications' }).click(); await p.waitForTimeout(400);
-    await has(p, /Refund link sent — waiting for the runner/);
-    return 'มีแจ้งเตือน Refund link sent';
+    await has(p, /Refund approved — MyTrails is paying the runner/);
+    return 'มีแจ้งเตือน Refund approved';
   });
   await t('O3-03', 'organizer', J, 'หน้าบัญชีรับเงินบอกรอบโอน', async p => {
     await p.go('/organizer/dashboard');

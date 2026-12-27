@@ -82,7 +82,7 @@ const PayoutsSection = ({ event, orders, view, onOpenOrders }: { event: Event; o
   const { rounds, next, owed, totalTransferred, today } = view;
   const [openRound, setOpenRound] = useState<string | undefined>(next?.payoutDate);
   const account = view.account ?? organizers.find((o) => o.id === event.organizerId)?.payoutAccount;
-  const pendingRefunds = orders.filter((o) => o.refund && ["link_sent", "runner_confirmed"].includes(o.refund.status));
+  const pendingRefunds = orders.filter((o) => o.refund?.status === "approved");
   const upcoming = rounds.filter((r) => r.status !== "transferred");
   const past = rounds.filter((r) => r.status === "transferred").reverse();
 

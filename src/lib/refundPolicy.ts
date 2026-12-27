@@ -91,3 +91,29 @@ function getNextDeadline(requestDate: Date): { date: Date; rate: number } | null
   }
   return null;
 }
+
+/**
+ * The same three tiers for any event, counted back from race day. For Pong Yaeng Trail 2027
+ * (16 Oct) they fall on the REFUND_POLICY dates one year later: 12 Apr, 31 Jul and 30 Sep.
+ *
+ * Unlike calculateRefund, the 5% is not taken off again here: the runner now pays service fees
+ * on top of the ticket and those are never refunded, so the rate applies to the ticket price.
+ */
+const LAST_DAY_BEFORE_RACE = [187, 77, 16];
+export const REFUND_TIERS = REFUND_POLICY.map(({ rate, processingFee }, i) => ({
+  percent: Math.round(rate * 100), processingFee, daysBefore: LAST_DAY_BEFORE_RACE[i],
+}));
+
+export interface EventRefund { percent: number; processingFee: number; amount: number; /** Last date (YYYY-MM-DD) this rate applies. */ until: string | null }
+
+const shiftDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Dates are YYYY-MM-DD. `contactedOn` is the day the runner contacted us, not the day we approve. */
+export function eventRefund(ticketPrice: number, eventDate: string, contactedOn: string): EventRefund {
+  const tier = REFUND_TIERS.find((t) => contactedOn <= shiftDays(eventDate, -t.daysBefore));
+  if (!tier) return { percent: 0, processingFee: 0, amount: 0, until: null };
+  return {
+    percent: tier.percent, processingFee: tier.processingFee, until: shiftDays(eventDate, -tier.daysBefore),
+    amount: Math.max(0, Math.round(((ticketPrice - tier.processingFee) * tier.percent) / 100)),
+  };
+}

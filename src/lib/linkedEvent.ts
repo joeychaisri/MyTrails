@@ -5,7 +5,7 @@
  * payout rounds from order dates, the admin queue has its own made-up events. For this one
  * event (Doi Inthanon Trail Challenge, organizer event "1") both sides read and write one
  * ledger entry, so a demo can run end to end:
- *   organizer approves a refund → runner confirms → finance pays it in the admin queue →
+ *   organizer approves a refund → finance pays it in the admin queue →
  *   the organizer's order and next payout change; admin records a transfer → the organizer's
  *   round turns "Transferred" with the bank reference.
  *
@@ -46,8 +46,9 @@ export function saleTransactionsFor(orders: Order[], now: string): ScheduledTran
       id: saleTxId(o.id), kind: "sale", registrationId: o.id,
       amountSatang: Math.round((change ? change.fromPrice : o.amount) * 100),
       settledAt: o.registrationId ? now : new Date(iso(o.timestamp)).toISOString(),
+      ...(o.fees ? { feesSatang: { system: Math.round(o.fees.system * 100), processing: Math.round(o.fees.processing * 100) } } : {}),
     });
-    if (change && change.difference > 0) out.push({ id: upgradeTxId(o.id), kind: "sale", registrationId: o.id, amountSatang: Math.round(change.difference * 100), settledAt: now });
+    if (change && change.difference > 0) out.push({ id: upgradeTxId(o.id), kind: "sale", registrationId: o.id, amountSatang: Math.round(change.difference * 100), settledAt: now, feesSatang: { system: 0, processing: 0 } });
   }
   return out;
 }
@@ -59,5 +60,4 @@ export const missingSales = (event: ScheduledEvent, orders: Order[], now: string
 };
 
 /** Runner refunds the organizer approved that finance has not paid yet. */
-export const refundsAwaitingFinance = (orders: Order[]) => orders.filter((o) => o.refund?.status === "runner_confirmed");
-export const refundsAwaitingRunner = (orders: Order[]) => orders.filter((o) => o.refund?.status === "link_sent");
+export const refundsAwaitingFinance = (orders: Order[]) => orders.filter((o) => o.refund?.status === "approved");

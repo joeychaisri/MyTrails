@@ -28,4 +28,7 @@ const confirm = async (p) => { await p.getByRole('button', { name: 'Confirm', ex
 const shot = async (p, name, opts = {}) => { await p.screenshot({ path: IMG + name + '.png', ...opts }); };
 const done = async (file) => { require('fs').writeFileSync(file, JSON.stringify(results, null, 1)); await browser?.close(); const f = results.filter(r => !r.pass), o = results.filter(r => r.pass === 'obs'); console.log(`\n${results.length - f.length - o.length} passed · ${o.length} observations · ${f.length} failed of ${results.length}`); };
 const obs = m => { throw new Error('OBS: ' + m); };
+// Refund dialog: enter the runner's bank account (they gave it by contacting us), then approve.
+globalThis.fillPayTo = async p => { await p.locator('#refund-bank').click(); await p.waitForTimeout(150); await p.getByRole('option', { name: /SCB/ }).click(); await p.waitForTimeout(150); await p.locator('#refund-account').fill('222-3-44455-6'); };
+globalThis.okRefund = async p => { await fillPayTo(p); await p.getByRole('button', { name: 'Approve refund' }).click(); await p.waitForTimeout(200); };
 module.exports = { obs, t, page, expect, has, hasNot, confirm, shot, done, results, BASE };

@@ -6,6 +6,7 @@ import {
   Registration,
   RegistrationStatus,
   mockOrders,
+  PYT_EVENT_ID,
 } from "@/data/mockData";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { DataResult } from "./result";
@@ -44,6 +45,7 @@ const registrationToOrder = (reg: Registration, event?: Event): Order => {
     buyerName: `${reg.runner.firstName} ${reg.runner.lastName}`,
     buyerEmail: reg.runner.email,
     amount: reg.amount,
+    fees: reg.fees,
     status,
     paymentMethod: reg.paymentMethod === "promptpay" ? "PromptPay" : "Stripe",
     timestamp: formatTimestamp(reg.createdAt),
@@ -68,7 +70,8 @@ export function ordersForEvent(eventId: string | undefined, registrations: Regis
   const derived = registrations
     .filter((r) => r.eventId === eventId)
     .map((r) => registrationToOrder(r, event));
-  return [...derived, ...mockOrders];
+  // Pong Yaeng Trail only ever shows its own registrations; the other events share the sample orders.
+  return eventId === PYT_EVENT_ID ? derived : [...derived, ...mockOrders];
 }
 
 // Registrations of the event (any status) come first (live, from the store);

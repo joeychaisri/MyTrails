@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Registration } from "@/data/mockData";
 import { stripeMock, promptpayQR } from "@/lib/payments";
+import { paidByRunner } from "@/lib/platformFee";
 import { fmtTHB } from "./RegisterFlow";
 
 // Card number → "4242 4242 4242 4242" (digits only, grouped by 4, max 19 digits).
@@ -40,6 +41,7 @@ const PaymentStep = ({ registration, onPaid, onRestart }: Props) => {
     return () => clearInterval(timer);
   }, [registration.expiresAt]);
   const expired = remaining <= 0;
+  const total = paidByRunner(registration);
 
   // Card form
   const [cardNumber, setCardNumber] = useState("");
@@ -189,7 +191,7 @@ const PaymentStep = ({ registration, onPaid, onRestart }: Props) => {
                   Processing...
                 </>
               ) : (
-                `Pay ${fmtTHB(registration.amount)}`
+                `Pay ${fmtTHB(total)}`
               )}
             </Button>
           </TabsContent>
@@ -198,11 +200,11 @@ const PaymentStep = ({ registration, onPaid, onRestart }: Props) => {
           <TabsContent value="promptpay" className="space-y-4">
             <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Scan to pay {fmtTHB(registration.amount)}
+                Scan to pay {fmtTHB(total)}
               </p>
               <div className="rounded-lg border border-border bg-background p-4">
                 <p className="font-mono text-xs break-all text-muted-foreground leading-relaxed">
-                  {promptpayQR(registration.amount, registration.code)}
+                  {promptpayQR(total, registration.code)}
                 </p>
               </div>
               <p className="text-xs text-muted-foreground">

@@ -10,7 +10,7 @@ import { RunnerInfo } from "@/data/mockData";
 // The per-event Orders/Finance section, its status tabs and the PromptPay slip queue,
 // plus the money flows from the 25 Dec 2026 meeting: the Payouts page (transfers on the
 // 10th and 25th; runners pay the service fees, so nothing is deducted), refund approval
-// (choose the amount, send the runner a link) and distance change with a pay link.
+// (choose the amount and the runner's bank account) and distance change with a payment email.
 // The payout bank account lives in O2 (Account & Payout); the admin side of the payout
 // rounds is Journey 10 (Platform Finance).
 // Order (Direction 2) is kept as an alternative for the client to choose and is
@@ -113,5 +113,5 @@ const moneyDialog = (name: string, button: RegExp): Story => {
   };
   return S;
 };
-export const RefundApproval = moneyDialog("Refund - approve, choose amount, send link", /^Refund$/);
-export const DistanceChange = moneyDialog("Change distance - price difference and pay link", /^Change distance$/);
+export const RefundApproval = moneyDialog("Refund - approve, choose amount and bank account", /^Refund$/);
+export const DistanceChange = moneyDialog("Change distance - price difference and payment email", /^Change distance$/);

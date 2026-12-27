@@ -1,13 +1,14 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
 import { Button } from "@/components/ui/button";
 import NotFound from "./pages/NotFound";
+import RefundPolicyPage from "./views/runner/RefundPolicyPage";
 import AuthView from "./views/organizer/AuthView";
 import DashboardView from "./views/organizer/DashboardView";
 import EventManagerHub from "./views/organizer/EventManagerHub";
@@ -58,6 +59,14 @@ const ProtectedRoute = ({
   return <>{children}</>;
 };
 
+/** A new page starts at the top; without this a link in the footer opens the next page scrolled down. */
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  // Braces matter: scrollTo can return a promise, and React would take that for a cleanup function.
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -67,6 +76,7 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || undefined}>
+            <ScrollToTop />
             <div className="flex-grow flex flex-col">
               <Routes>
                 {/* Runner (public) */}
@@ -76,6 +86,7 @@ const App = () => (
                 <Route path="/events/:id/register" element={<RegisterFlow />} />
                 <Route path="/registration/lookup" element={<LookupPage />} />
                 <Route path="/pdpa" element={<PdpaPage />} />
+                <Route path="/refund-policy" element={<RefundPolicyPage />} />
                 <Route path="/board" element={<BoardListView />} />
                 <Route path="/board/:id" element={<BoardThreadView />} />
 

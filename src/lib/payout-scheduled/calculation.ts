@@ -19,7 +19,7 @@ export function organizerFeesDueSatang(spans: OrganizerFeeSpan[] | undefined, tr
     // An upgrade is a second sale of the same runner: processing fee only, no second system fee.
     const isNew = !seen.has(t.registrationId!); seen.add(t.registrationId!);
     const at = validTimestamp(t.settledAt), span = spans.find((s) => at > validTimestamp(s.after) && (!s.until || at <= validTimestamp(s.until)));
-    if (span) due += (isNew ? Math.round(perHeadForRunner(seen.size, span.tiers) * 100) : 0) + Math.round((t.amountSatang * span.processingRatePct) / 100);
+    if (span) due += t.feesSatang ? t.feesSatang.system + t.feesSatang.processing : (isNew ? Math.round(perHeadForRunner(seen.size, span.tiers) * 100) : 0) + Math.round((t.amountSatang * span.processingRatePct) / 100);
   }
   return moneyInteger(due);
 }

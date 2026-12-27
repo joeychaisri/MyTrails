@@ -4,7 +4,10 @@
  * shadcn primitives and the shared Logo. Replaced the hand-styled Anton version on
  * 25 Dec 2026 (old code: git history before that date).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useEvent } from "@/hooks/data/useEvents";
+import { PYT_EVENT_ID } from "@/data/mockData";
 import { ArrowRight, Download, Facebook, Instagram, MapPin, Play, ZoomIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -199,7 +202,10 @@ function CategoryBadge({ badge }: { badge: NonNullable<CatBadge> }) {
   return <Badge variant="secondary">{badge.label}</Badge>;
 }
 
-function RaceCategories() {
+function RaceCategories({ onPick }: { onPick: (dist: string) => void }) {
+  // Seats move with real registrations; the rest of the card is page copy.
+  const { data: event } = useEvent(PYT_EVENT_ID);
+  const soldOf = (c: (typeof CATEGORIES)[number]) => event?.categories.find((x) => x.distance === c.dist)?.tickets.reduce((s, t) => s + t.sold, 0) ?? c.sold;
   return (
     <Section id="categories">
       <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
@@ -239,9 +245,9 @@ function RaceCategories() {
             <div>
               <div className="mb-2 flex justify-between text-xs">
                 <span className="text-muted-foreground">Spots filled</span>
-                <span className="font-semibold tabular-nums">{c.sold.toLocaleString()} / {c.capacity.toLocaleString()}</span>
+                <span className="font-semibold tabular-nums">{soldOf(c).toLocaleString()} / {c.capacity.toLocaleString()}</span>
               </div>
-              <Progress value={(c.sold / c.capacity) * 100} className="h-1.5" />
+              <Progress value={(soldOf(c) / c.capacity) * 100} className="h-1.5" />
             </div>
             <div className="mt-auto flex items-end justify-between gap-4">
               <div>
@@ -249,7 +255,7 @@ function RaceCategories() {
                 <div className="text-3xl font-bold leading-tight tabular-nums">฿{c.price.toLocaleString()}</div>
                 <div className="text-xs text-muted-foreground line-through">฿{c.oldPrice.toLocaleString()}</div>
               </div>
-              <Button asChild><a href="#register">เลือกระยะนี้ <ArrowRight /></a></Button>
+              <Button asChild><a href="#register" onClick={() => onPick(String(c.dist))}>เลือกระยะนี้ <ArrowRight /></a></Button>
             </div>
           </article>
         ))}
@@ -480,7 +486,27 @@ function Highlights({ onZoom }: { onZoom: (src: string) => void }) {
 }
 
 // ——— REGISTRATION ———
-function Registration() {
+/** Hands what the runner typed here to the shared registration flow, with distance and ticket chosen. */
+function Registration({ dist, onDist }: { dist: string; onDist: (dist: string) => void }) {
+  const navigate = useNavigate();
+  const { data: event } = useEvent(PYT_EVENT_ID);
+  const [size, setSize] = useState("M"), [nat, setNat] = useState("TH");
+  const race = CATEGORIES.find((c) => String(c.dist) === dist)!;
+  const category = event?.categories.find((c) => String(c.distance) === dist), ticket = category?.tickets[0];
+  const soldOut = Boolean(ticket && ticket.sold >= ticket.quantity);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget), text = (k: string) => String(f.get(k) ?? "").trim();
+    const thai = /[\u0E00-\u0E7F]/.test(text("firstName") + text("lastName"));
+    navigate(`/events/${PYT_EVENT_ID}/register`, { state: {
+      categoryId: category?.id, ticketId: ticket?.id,
+      prefill: {
+        ...(thai ? { firstNameTh: text("firstName"), lastNameTh: text("lastName") } : { firstName: text("firstName"), lastName: text("lastName") }),
+        email: text("email"), phone: text("phone"), shirtSize: size, nationality: nat === "TH" ? "Thai" : "",
+      },
+    } });
+    window.scrollTo(0, 0);
+  };
   return (
     <div className="bg-muted">
       <Section id="register">
@@ -492,7 +518,7 @@ function Registration() {
             {[
               { n: 1, head: "เลือกระยะ",  body: "เลือกจาก 5 ระยะ — 20K ถึง 160K", active: true },
               { n: 2, head: "กรอกข้อมูล", body: "ชื่อ เพศ อายุ ไซส์เสื้อ Emergency contact และ ITRA index" },
-              { n: 3, head: "ชำระเงิน",   body: "โอนธนาคาร · บัตรเครดิต · QR PromptPay · TrueMoney Wallet" },
+              { n: 3, head: "ชำระเงิน",   body: "บัตรเครดิต / เดบิต หรือ QR PromptPay" },
             ].map((s) => (
               <li key={s.n} className={cn("flex gap-4 rounded-lg border bg-card p-4", s.active && "pyt-featured border-primary")}>
                 <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-base font-semibold text-muted-foreground", s.active && "bg-primary text-primary-foreground")}>{s.n}</span>
@@ -504,13 +530,13 @@ function Registration() {
             ))}
           </ol>
 
-          <form className="rounded-2xl border bg-card p-6 shadow-elevated md:p-8 lg:col-span-3" onSubmit={(e) => e.preventDefault()}>
+          <form className="rounded-2xl border bg-card p-6 shadow-elevated md:p-8 lg:col-span-3" onSubmit={submit}>
             <h3 className="text-2xl font-bold">เริ่มสมัครเลย</h3>
             <p className="mt-1 text-sm text-muted-foreground">กรอกข้อมูลพื้นฐาน 30 วินาที ที่เหลือทำต่อในขั้นถัดไปได้</p>
             <div className="mt-6 grid gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="pyt-dist">ระยะที่เลือก</Label>
-                <Select defaultValue="70">
+                <Select value={dist} onValueChange={onDist}>
                   <SelectTrigger id="pyt-dist"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {CATEGORIES.map((c) => (
@@ -520,20 +546,20 @@ function Registration() {
                 </Select>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2"><Label htmlFor="pyt-fn">ชื่อ</Label><Input id="pyt-fn" placeholder="สมชาย" /></div>
-                <div className="grid gap-2"><Label htmlFor="pyt-ln">นามสกุล</Label><Input id="pyt-ln" placeholder="ใจดี" /></div>
-                <div className="grid gap-2"><Label htmlFor="pyt-em">อีเมล</Label><Input id="pyt-em" type="email" placeholder="you@example.com" /></div>
-                <div className="grid gap-2"><Label htmlFor="pyt-ph">เบอร์โทร</Label><Input id="pyt-ph" placeholder="08X-XXX-XXXX" /></div>
+                <div className="grid gap-2"><Label htmlFor="pyt-fn">ชื่อ</Label><Input id="pyt-fn" name="firstName" placeholder="สมชาย" /></div>
+                <div className="grid gap-2"><Label htmlFor="pyt-ln">นามสกุล</Label><Input id="pyt-ln" name="lastName" placeholder="ใจดี" /></div>
+                <div className="grid gap-2"><Label htmlFor="pyt-em">อีเมล</Label><Input id="pyt-em" name="email" type="email" placeholder="you@example.com" /></div>
+                <div className="grid gap-2"><Label htmlFor="pyt-ph">เบอร์โทร</Label><Input id="pyt-ph" name="phone" placeholder="08X-XXX-XXXX" /></div>
                 <div className="grid gap-2">
                   <Label htmlFor="pyt-size">ไซส์เสื้อ</Label>
-                  <Select defaultValue="M">
+                  <Select value={size} onValueChange={setSize}>
                     <SelectTrigger id="pyt-size"><SelectValue /></SelectTrigger>
                     <SelectContent>{["XS", "S", "M", "L", "XL", "2XL"].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="pyt-nat">สัญชาติ</Label>
-                  <Select defaultValue="TH">
+                  <Select value={nat} onValueChange={setNat}>
                     <SelectTrigger id="pyt-nat"><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="TH">ไทย (TH)</SelectItem><SelectItem value="OTHER">Other</SelectItem></SelectContent>
                   </Select>
@@ -542,13 +568,14 @@ function Registration() {
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-2 rounded-lg bg-muted p-4">
               <span className="mr-1 text-xs font-semibold">ช่องทางชำระ</span>
-              {["PromptPay QR", "บัตรเครดิต / เดบิต", "โอนธนาคาร", "TrueMoney Wallet"].map((p) => (
+              {["PromptPay QR", "บัตรเครดิต / เดบิต"].map((p) => (
                 <Badge key={p} variant="outline" className="bg-card">{p}</Badge>
               ))}
             </div>
-            <Button type="submit" size="lg" className="mt-5 w-full">ดำเนินการต่อ · ฿2,900 <ArrowRight /></Button>
+            <Button type="submit" size="lg" className="mt-5 w-full" disabled={soldOut}>{soldOut ? "ระยะนี้เต็มแล้ว" : <>ดำเนินการต่อ · ฿{race.price.toLocaleString()} <ArrowRight /></>}</Button>
+            <p className="mt-2 text-center text-xs text-muted-foreground">ราคายังไม่รวมค่าบริการ แสดงยอดรวมก่อนจ่าย</p>
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              โดยการดำเนินการต่อ คุณยอมรับ <a href="#faq" className="text-primary underline-offset-4 hover:underline">ข้อตกลง</a> และ <a href="#faq" className="text-primary underline-offset-4 hover:underline">นโยบายคืนเงิน</a>
+              โดยการดำเนินการต่อ คุณยอมรับ <a href="#faq" className="text-primary underline-offset-4 hover:underline">ข้อตกลง</a> และ <Link to="/refund-policy" className="text-primary underline-offset-4 hover:underline">นโยบายคืนเงิน</Link>
             </p>
           </form>
         </div>
@@ -560,7 +587,7 @@ function Registration() {
 // ——— FAQ ———
 const FAQ_DATA = [
   { q: "Cut-off time ของแต่ละระยะคือเท่าไร?", a: "20K · 5 ชั่วโมง / 45K · 12 ชั่วโมง / 70K · 18 ชั่วโมง / 100K · 30 ชั่วโมง / 160K · 44 ชั่วโมง — มี cut-off ระหว่างทางที่ aid station แต่ละจุด ดูรายละเอียดในคู่มือนักวิ่ง" },
-  { q: "ถ้าสมัครแล้วยกเลิกได้ไหม นโยบายคืนเงินเป็นอย่างไร?", a: "คืนเงิน 80% หากแจ้งก่อน 90 วันก่อนวันงาน · คืน 50% ก่อน 60 วัน · ไม่คืนเงินภายใน 30 วันก่อนงาน · สามารถโอนสิทธิ์ให้ผู้อื่นได้จนถึง 21 วันก่อนงาน" },
+  { q: "ถ้าสมัครแล้วยกเลิกได้ไหม นโยบายคืนเงินเป็นอย่างไร?", a: "แจ้งภายใน 12 เม.ย. 2027 คืน 100% หักค่าดำเนินการ ฿250 · ภายใน 31 ก.ค. 2027 คืน 70% · ภายใน 30 ก.ย. 2027 คืน 50% · หลังจากนั้นไม่คืนเงิน · ค่าระบบและค่ารับชำระไม่คืน · สามารถโอนสิทธิ์ให้ผู้อื่นได้จนถึง 21 วันก่อนงาน" },
   { q: "รับ Race Pack ได้วันไหน ฝากคนอื่นรับแทนได้ไหม?", a: "รับได้ 14–15 ต.ค. 2027 ที่ The Memory Hill, Pong Yaeng เวลา 10:00–20:00 · ฝากคนอื่นรับแทนได้โดยใช้สำเนาบัตรประชาชน + หนังสือมอบอำนาจ" },
   { q: "มีที่จอดรถและที่พักไหม?", a: "ที่จอดรถฟรีรองรับ 1,200 คันที่จุด Start · บริการ Shuttle จากตัวเมืองเชียงใหม่ · มีที่พักแบบเต็นท์ในงาน 800 บาท/คืน · โรงแรมพันธมิตรในเครือ Pong Yaeng ส่วนลด 15%" },
   { q: "เด็กอายุต่ำกว่า 18 สมัครได้ไหม?", a: "20K สมัครได้ตั้งแต่ 16 ปี (ต้องมีผู้ปกครองยินยอม) · 45K ขึ้นไปต้องอายุ 18 ปีขึ้นไป · 100K และ 160K ต้องอายุ 20 ปีขึ้นไป + มี ITRA index ขั้นต่ำ" },
@@ -644,12 +671,12 @@ function PageFooter() {
           </div>
           {[
             { head: "Event", links: [["#categories", "Categories"], ["#course", "Course"], ["#schedule", "Schedule"], ["#kit", "Race Kit"]] },
-            { head: "Support", links: [["#faq", "FAQ"], ["#faq", "Refund policy"], ["#top", "Volunteer"], ["#top", "Contact"]] },
+            { head: "Support", links: [["#faq", "FAQ"], ["/refund-policy", "Refund policy"], ["#top", "Volunteer"], ["/refund-policy", "Contact"]] },
           ].map((col) => (
             <div key={col.head}>
               <h4 className="mb-4 text-xs font-semibold uppercase tracking-widest opacity-60">{col.head}</h4>
               <ul className="space-y-2.5 text-sm">
-                {col.links.map(([href, label]) => <li key={label}><a href={href} className="opacity-85 transition-colors hover:text-primary hover:opacity-100">{label}</a></li>)}
+                {col.links.map(([href, label]) => <li key={label}>{href.startsWith("/") ? <Link to={href} className="opacity-85 transition-colors hover:text-primary hover:opacity-100">{label}</Link> : <a href={href} className="opacity-85 transition-colors hover:text-primary hover:opacity-100">{label}</a>}</li>)}
               </ul>
             </div>
           ))}
@@ -664,7 +691,7 @@ function PageFooter() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 pt-6 text-xs opacity-60">
           <span>© 2026 Pong Yaeng Trail · Organized by Trail Events Co. · Powered by My Trails</span>
-          <span><a href="#top" className="hover:underline">Privacy</a> · <a href="#top" className="hover:underline">Terms</a></span>
+          <span><Link to="/pdpa" className="hover:underline">Privacy</Link> · <a href="#top" className="hover:underline">Terms</a></span>
         </div>
       </div>
     </footer>
@@ -675,6 +702,7 @@ function PageFooter() {
 /** `initialVideo={false}` pins the poster fallback for the catalog; the app renders prop-less. */
 export default function PongYaengTrailPage({ initialVideo = true }: { initialVideo?: boolean } = {}) {
   const [zoom, setZoom] = useState<string | null>(null);
+  const [dist, setDist] = useState("70");
   const [solidNav, setSolidNav] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
 
@@ -691,12 +719,12 @@ export default function PongYaengTrailPage({ initialVideo = true }: { initialVid
     <div className="pyt-ds bg-background text-foreground">
       <PageNav solid={solidNav} />
       <div ref={heroRef}><Hero initialVideo={initialVideo} /></div>
-      <RaceCategories />
+      <RaceCategories onPick={setDist} />
       <CourseMap />
       <RaceKit onZoom={setZoom} />
       <ScheduleSection />
       <Highlights onZoom={setZoom} />
-      <Registration />
+      <Registration dist={dist} onDist={setDist} />
       <FAQ />
       <Sponsors />
       <PageFooter />

@@ -147,24 +147,30 @@ export interface Order {
   // Set only on rows derived from store registrations (useOrders) — marks the
   // row as live data so the hub can re-sync it when the store changes.
   registrationId?: string;
+  /** Service fees set at checkout (live registrations only; sample rows have none). */
+  fees?: RegistrationFees;
   // Money cases the organizer opened on this order (prototype state, kept with the order).
   refund?: RefundCase;
   distanceChange?: DistanceChangeCase;
 }
 
-// Organizer-approved refund: approve → choose the amount → send the runner a personal
-// link → runner confirms → finance pays back. How the runner is paid back (card reversal
-// or bank account) is still unknown — left blank until the ThaiRun test.
-export type RefundCaseStatus = 'link_sent' | 'runner_confirmed' | 'refunded' | 'cancelled';
+// Refunds never start on the website: the runner contacts us, the organizer approves the
+// amount and enters the runner's bank account, and finance pays it back.
+export type RefundCaseStatus = 'approved' | 'refunded' | 'cancelled';
 export interface RefundCase {
   status: RefundCaseStatus;
   /** % of the ticket price the organizer approved. */
   percent: number;
-  /** THB going back to the runner (ticket price × percent). Fees the runner paid are not returned. */
+  /** THB going back to the runner: (ticket price − processingFee) × percent. Service fees are not returned. */
   amount: number;
+  /** THB kept from the ticket price in the 100% period. */
+  processingFee?: number;
+  /** Day the runner contacted us; decides the policy percentage. */
+  contactedOn?: string;
   reason: string;
   approvedAt: string;
-  link: string;
+  /** Bank account the runner gave when they contacted us. */
+  payTo: { bank: string; accountNumber: string; accountName: string };
   /** True when this order's money had already been transferred to the organizer. */
   afterPayout: boolean;
   /** Payout round (YYYY-MM-DD) the refund is deducted from. */
@@ -174,9 +180,9 @@ export interface RefundCase {
 }
 
 // Distance change is a money action, separate from editing runner details: the organizer
-// picks the new distance, the runner pays the difference through a personal link, and the
-// distance switches only once that payment arrives.
-export type DistanceChangeStatus = 'awaiting_payment' | 'paid' | 'expired' | 'cancelled' | 'completed';
+// picks the new distance, the runner is emailed how to pay the difference, and the distance
+// switches only once that payment is recorded. Runners cannot start or pay this on the website.
+export type DistanceChangeStatus = 'awaiting_payment' | 'cancelled' | 'completed';
 export interface DistanceChangeCase {
   status: DistanceChangeStatus;
   from: string;
@@ -186,8 +192,8 @@ export interface DistanceChangeCase {
   /** toPrice − fromPrice. Positive = runner pays more. */
   difference: number;
   createdAt: string;
-  link?: string;
-  expiresAt?: string;
+  /** Date given to the runner in the payment email. */
+  payBy?: string;
 }
 
 // Lifecycle of a runner registration (order + participant in one record).
@@ -228,13 +234,18 @@ export interface RunnerInfo {
 
 // A runner's registration for one ticket of one event. While pending_payment it
 // holds a seat until expiresAt; once confirmed it is counted in ticket/event sold.
+/** Service fees fixed when the seat was taken, in THB, and who pays them. */
+export interface RegistrationFees { system: number; processing: number; payer: 'runner' | 'organizer' }
+
 export interface Registration {
   id: string;
   code: string; // MT-XXXXXX — the runner's lookup/confirmation code
   eventId: string;
   categoryId: string;
   ticketId: string;
+  /** Ticket price — what the organizer sells. Fees are on top, see `fees`. */
   amount: number;
+  fees?: RegistrationFees;
   status: RegistrationStatus;
   createdAt: string;
   expiresAt?: string;
@@ -352,6 +363,9 @@ export const mockPaymentInfo: PaymentInfo = {
   bank: "kbank",
   accountNumber: "123-4-56789-0",
 };
+
+/** The Pong Yaeng Trail event: linked from its landing page, so the id is part of a public URL. */
+export const PYT_EVENT_ID = "pong-yaeng-trail-2026";
 
 const rawMockEvents: Event[] = [
   {
@@ -576,6 +590,36 @@ const rawMockEvents: Event[] = [
       makeCategory({ id: "6a", name: "60K Ultra", nameTh: "60K อัลตร้า", distance: 60, elevation: 3500, elevationLoss: 3400, raceDate: "2027-08-30", startLocationName: "Doi Tung Royal Villa" }),
       makeCategory({ id: "6b", name: "30K", nameTh: "30K", distance: 30, elevation: 1600, elevationLoss: 1600, raceDate: "2027-08-31", startLocationName: "Doi Tung Royal Villa" }),
     ],
+  },
+  {
+    // Has its own landing page (views/runner/pyt-landing); registration runs on the shared flow.
+    id: PYT_EVENT_ID,
+    title: "Pong Yaeng Trail 2027",
+    titleTh: "โป่งแยงเทรล 2027",
+    coverImage: "/covers/doi-inthanon.jpg",
+    date: "2027-10-16",
+    endDate: "2027-10-17",
+    province: "Chiang Mai",
+    status: "live",
+    organizerId: "org1",
+    organizerName: "Trail Events Co.",
+    submittedDate: "2026-12-01",
+    sold: 3125,
+    capacity: 4000,
+    revenue: 7370000,
+    grossSales: 7370000,
+    refundedAmount: 0,
+    payoutStatus: "held",
+    description: "The Pong Yaeng Trail weekend in the mountains above Chiang Mai: five distances from 20K to 160K.",
+    descriptionTh: "เทรลกลางขุนเขาและสายหมอกของโป่งแยง 5 ระยะ ตั้งแต่ 20K ถึง 160K",
+    latitude: "18.8790",
+    longitude: "98.8210",
+    socialLinks: {},
+    categories: ([[20, "Trail Sprint", 850, 5, 1500, 1500, 1240], [45, "Half Mountain", 2100, 12, 2200, 1000, 820], [70, "Skyline Loop", 3400, 18, 2900, 800, 540], [100, "Hundred Miler", 4800, 30, 3800, 500, 380], [160, "The Beast", 6660, 44, 4800, 200, 145]] as const)
+      .map(([distance, name, elevation, cutoffHours, price, quantity, sold]) => makeCategory({
+        id: `pyt-${distance}`, name: `${distance}K ${name}`, nameTh: `${distance}K ${name}`, distance, elevation, elevationLoss: elevation, cutoffHours, raceDate: "2027-10-16", startLocationName: "The Memory Hill, Pong Yaeng",
+        tickets: [{ id: `pyt-${distance}-eb`, name: "Early Bird", price, quantity, sold, salesEnd: "2027-05-31T23:59" }],
+      })),
   },
 ];
 

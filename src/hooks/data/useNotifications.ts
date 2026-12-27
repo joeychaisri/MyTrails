@@ -136,7 +136,7 @@ export function useNotifications(organizerId: string | null): Notification[] {
             list.push({
               id: `evt-${e.id}-refund-${o.id}-${o.refund.status}`,
               kind: "refund_update",
-              title: { link_sent: "Refund link sent — waiting for the runner", runner_confirmed: "Runner confirmed the refund", refunded: "Refund completed" }[o.refund.status],
+              title: { approved: "Refund approved — MyTrails is paying the runner", refunded: "Refund completed" }[o.refund.status],
               body: `${o.buyerName} · ${baht(o.refund.amount)} · "${e.title}"${o.refund.deductFromRound ? ` — deducted from your ${dayMonth(o.refund.deductFromRound)} payout` : ""}.`,
               eventId: e.id,
               at: o.refund.approvedAt.slice(0, 10),
@@ -251,7 +251,7 @@ export function notificationEmail(n: Notification): { subject: string; preheader
       return {
         subject: n.title,
         preheader: n.body,
-        bodyLines: ["Hi there,", n.body, "The distance switches as soon as the runner pays through the link.", signoff],
+        bodyLines: ["Hi there,", n.body, "The runner was emailed how to pay. The distance switches when the payment is recorded.", signoff],
       };
     case "registration_confirmed":
       return {

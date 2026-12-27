@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { eventPagePath } from "@/lib/runnerPaths";
 import HeroFilm from "./HeroFilm";
 import { Button, I, Logo, IconDisc, ProgressBar } from "./RunnerComponents";
 import CalendarView from "./CalendarView";
@@ -473,7 +474,7 @@ function Footer({ onCalendar }: { onCalendar: () => void }) {
             <div style={colTitle}>{t("footer.colRunners")}</div>
             <a href="#events" style={link}>{t("footer.findEvents")}</a>
             <a href="#events" style={link} onClick={(e) => { e.preventDefault(); onCalendar(); }}>{t("footer.raceCalendar")}</a>
-            <a href="#" style={link}>{t("footer.myReg")}</a>
+            <Link to="/registration/lookup" style={link}>{t("footer.myReg")}</Link>
             <a href="#" style={link}>{t("footer.training")}</a>
           </div>
           <div>
@@ -487,15 +488,15 @@ function Footer({ onCalendar }: { onCalendar: () => void }) {
             <div style={colTitle}>{t("footer.colCompany")}</div>
             <a href="#" style={link}>{t("footer.about")}</a>
             <a href="#" style={link}>{t("footer.blog")}</a>
-            <a href="#" style={link}>{t("footer.contact")}</a>
+            <Link to="/refund-policy" style={link}>{t("footer.contact")}</Link>
             <a href="#" style={link}>{t("footer.careers")}</a>
           </div>
           <div>
             <div style={colTitle}>{t("footer.colSupport")}</div>
-            <a href="#" style={link}>{t("footer.help")}</a>
-            <a href="#" style={link}>{t("footer.refund")}</a>
+            <Link to="/refund-policy" style={link}>{t("footer.help")}</Link>
+            <Link to="/refund-policy" style={link}>{t("footer.refund")}</Link>
             <a href="#" style={link}>{t("footer.terms")}</a>
-            <a href="#" style={link}>{t("footer.privacy")}</a>
+            <Link to="/pdpa" style={link}>{t("footer.privacy")}</Link>
           </div>
         </div>
         <div style={{ paddingTop: 24, borderTop: "1px solid hsl(var(--mt-border))", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
@@ -525,9 +526,7 @@ function RunnerLanding({ initialView, initialRegion }: { initialView?: ViewMode;
     setView("calendar");
     browseRef();
   };
-  // Store events open the generic public preview. (The bespoke PYT landing keeps
-  // its own /events/pong-yaeng-trail-2026 route in App.tsx — not linked from cards.)
-  const openEvent = (e: RunnerEvent) => navigate(`/events/${e.id}/preview`);
+  const openEvent = (e: RunnerEvent) => navigate(eventPagePath(e.id));
 
   return (
     <div style={{ fontFamily: "var(--mt-font-sans)" }}>

@@ -18,8 +18,9 @@ export function runnerFeesSatang(event: ScheduledEvent, upTo?: string, after?: s
   const sale = event.transactions.filter(t => t.kind === "sale").sort((x, y) => x.settledAt.localeCompare(y.settledAt));
   const before = sale.filter(t => Date.parse(t.settledAt) <= start).length;
   const inWindow = sale.filter(t => Date.parse(t.settledAt) > start && Date.parse(t.settledAt) <= end);
-  const system = (systemFeeTotal(before + inWindow.length, policy.tiers) - systemFeeTotal(before, policy.tiers)) * 100;
-  const processing = Math.round(inWindow.reduce((s, t) => s + t.amountSatang, 0) * policy.processingRatePct / 100);
+  const fixed = inWindow.filter(t => t.feesSatang), counted = inWindow.filter(t => !t.feesSatang);
+  const system = (systemFeeTotal(before + counted.length, policy.tiers) - systemFeeTotal(before, policy.tiers)) * 100 + fixed.reduce((s, t) => s + t.feesSatang!.system, 0);
+  const processing = fixed.reduce((s, t) => s + t.feesSatang!.processing, 0) + Math.round(counted.reduce((s, t) => s + t.amountSatang, 0) * policy.processingRatePct / 100);
   return { runners: inWindow.length, system, processing, total: system + processing };
 }
 // Fees from the runners counted in one payout round (since the previous round's cut-off).

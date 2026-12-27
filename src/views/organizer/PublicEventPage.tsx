@@ -38,6 +38,7 @@ const PageBody = () => {
   const navigate = useNavigate();
   const onBack = () => navigate(-1);
   const { data: maybeEvent } = useEvent(id);
+  const { settings } = useEventsStore();
   const event = maybeEvent!;
   const [selectedCategory, setSelectedCategory] = useState(event?.categories[0]?.id || "");
   const [selectedTicket, setSelectedTicket] = useState("");
@@ -274,7 +275,8 @@ const PageBody = () => {
                     style={{ width: `${(event.sold / event.capacity) * 100}%` }}
                   />
                 </div>
-                <p className="mt-4 text-center text-xs text-muted-foreground">
+                {settings.fee.payer === "runner" && <p className="mt-4 text-center text-xs text-muted-foreground">Service fees are added when you pay.</p>}
+                <p className="mt-2 text-center text-xs text-muted-foreground">
                   Already registered?{" "}
                   <Link to="/registration/lookup" className="underline hover:text-foreground">
                     Look up your registration

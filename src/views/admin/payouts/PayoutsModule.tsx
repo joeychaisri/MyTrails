@@ -70,7 +70,7 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedOrders, settings.fee]);
   const unpaidRefunds = refundsAwaitingFinance(linkedOrders);
-  const blocked = unpaidRefunds.length ? new Map([[LINKED_LEDGER_EVENT_ID, `${unpaidRefunds.length} runner refund${unpaidRefunds.length === 1 ? " is" : "s are"} confirmed and not paid yet. Pay ${unpaidRefunds.length === 1 ? "it" : "them"} first so this payout is correct.`]]) : new Map<string, string>();
+  const blocked = unpaidRefunds.length ? new Map([[LINKED_LEDGER_EVENT_ID, `${unpaidRefunds.length} runner refund${unpaidRefunds.length === 1 ? " is" : "s are"} approved and not paid yet. Pay ${unpaidRefunds.length === 1 ? "it" : "them"} first so this payout is correct.`]]) : new Map<string, string>();
   const payRefund = (order: Order) => {
     setError(""); setNotice("");
     try {
@@ -78,7 +78,7 @@ export default function PayoutsModule({ view, go, onExceptionCount, onOpenLegacy
       const stamp = new Date(Date.parse(now) + 7 * 3600_000).toISOString().slice(0, 19).replace("T", " ");
       saveCase(LINKED_ORGANIZER_EVENT_ID, order.id, { refund: { ...order.refund!, status: "refunded" } }, { timestamp: stamp, type: "payment", description: "การเงิน MyTrails คืนเงินให้นักวิ่งแล้ว", amount: order.refund!.amount, actor: "MyTrails finance" });
       // A real registration: the runner's lookup shows Refunded and the seat goes back on sale.
-      if (order.registrationId) cancelRegistration(order.registrationId, order.refund!.percent);
+      if (order.registrationId) cancelRegistration(order.registrationId, order.refund!.amount);
       refreshLinked();
       setNotice(`Refund to ${order.buyerName} recorded as paid. The organizer's order now shows Refunded.`);
     } catch (e) { setError(e instanceof Error ? e.message : "The refund could not be recorded."); }

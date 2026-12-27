@@ -66,6 +66,9 @@ interface FormState {
   pdpaConsent: boolean;
 }
 
+/** Details already typed on an event's own landing page. */
+export type RunnerPrefill = Partial<Pick<FormState, "firstName" | "lastName" | "firstNameTh" | "lastNameTh" | "email" | "phone" | "nationality" | "shirtSize">>;
+
 const EMPTY_FORM: FormState = {
   firstName: "",
   lastName: "",
@@ -95,6 +98,7 @@ interface Props {
   /** True when the flow was opened without router state — pick category/ticket inline. */
   showPickers: boolean;
   createError: CreateFailure | null;
+  prefill?: RunnerPrefill;
   onSubmit: (runner: RunnerInfo) => void;
 }
 
@@ -106,9 +110,10 @@ const RunnerFormStep = ({
   onSelectTicket,
   showPickers,
   createError,
+  prefill,
   onSubmit,
 }: Props) => {
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>({ ...EMPTY_FORM, ...prefill });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const category = event.categories.find((c) => c.id === categoryId);

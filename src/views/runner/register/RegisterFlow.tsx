@@ -7,9 +7,12 @@ import Logo from "@/components/Logo";
 import { useEvent } from "@/hooks/data/useEvents";
 import { useEventsStore } from "@/contexts/EventsContext";
 import { Registration, RunnerInfo } from "@/data/mockData";
-import RunnerFormStep from "./RunnerFormStep";
+import RunnerFormStep, { type RunnerPrefill } from "./RunnerFormStep";
 import PaymentStep from "./PaymentStep";
 import ConfirmationStep from "./ConfirmationStep";
+import FeeSummary from "./FeeSummary";
+import { policyForEvent, runnerCharge } from "@/lib/platformFee";
+import { eventPagePath } from "@/lib/runnerPaths";
 
 // Reasons createRegistration can refuse — each gets its own inline alert.
 export type CreateFailure = "sold_out" | "window_closed" | "duplicate";
@@ -37,11 +40,11 @@ const RegisterFlow = ({ initialStep, initialRegistration }: RegisterFlowProps = 
   const navigate = useNavigate();
   const location = useLocation();
   const { data: event } = useEvent(id);
-  const { createRegistration, confirmRegistration } = useEventsStore();
+  const { createRegistration, confirmRegistration, settings } = useEventsStore();
 
   // Selection normally arrives via router state from PublicEventPage's Register
   // button; a direct URL visit gets inline pickers on step 1 instead.
-  const routerState = (location.state ?? {}) as { categoryId?: string; ticketId?: string };
+  const routerState = (location.state ?? {}) as { categoryId?: string; ticketId?: string; prefill?: RunnerPrefill };
   const [showPickers] = useState(!(routerState.categoryId && routerState.ticketId));
   const [categoryId, setCategoryId] = useState(routerState.categoryId ?? initialRegistration?.categoryId ?? "");
   const [ticketId, setTicketId] = useState(routerState.ticketId ?? initialRegistration?.ticketId ?? "");
@@ -87,6 +90,10 @@ const RegisterFlow = ({ initialStep, initialRegistration }: RegisterFlowProps = 
   const category = event.categories.find((c) => c.id === categoryId);
   const ticket = category?.tickets.find((t) => t.id === ticketId);
 
+  // Before the seat is taken the fees are a quote; createRegistration then fixes them on the registration.
+  const quote = ticket ? runnerCharge(ticket.price, event.sold + 1, policyForEvent(settings.fee, event.feeTiersOverride)) : undefined;
+  const fees = registration ? registration.fees : quote && { system: quote.systemFee, processing: quote.processingFee, payer: settings.fee.payer };
+
   const handleRunnerSubmit = async (runner: RunnerInfo) => {
     // Sync result in mock mode, a Promise in supabase mode (server-side RPC) —
     // Promise.resolve() handles both without changing the store's signature.
@@ -121,7 +128,7 @@ const RegisterFlow = ({ initialStep, initialRegistration }: RegisterFlowProps = 
       <nav className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <Logo size="sm" />
-          <Button variant="outline" onClick={() => navigate(`/events/${event.id}/preview`)}>
+          <Button variant="outline" onClick={() => navigate(eventPagePath(event.id))}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to event
           </Button>
@@ -170,14 +177,14 @@ const RegisterFlow = ({ initialStep, initialRegistration }: RegisterFlowProps = 
         {currentStep < 3 && category && ticket && (
           <div className="mb-6 rounded-lg border border-border bg-muted/30 p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Your selection</p>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div className="grid gap-4 text-sm sm:grid-cols-2">
               <div>
                 <p className="font-medium text-foreground">
                   {category.name} ({category.distance}K)
                 </p>
                 <p className="text-muted-foreground">{ticket.name}</p>
               </div>
-              <p className="text-xl font-bold text-primary">{fmtTHB(registration?.amount ?? ticket.price)}</p>
+              <FeeSummary amount={registration?.amount ?? ticket.price} fees={fees} />
             </div>
           </div>
         )}
@@ -193,6 +200,7 @@ const RegisterFlow = ({ initialStep, initialRegistration }: RegisterFlowProps = 
             }}
             onSelectTicket={setTicketId}
             showPickers={showPickers}
+            prefill={routerState.prefill}
             createError={createError}
             onSubmit={handleRunnerSubmit}
           />

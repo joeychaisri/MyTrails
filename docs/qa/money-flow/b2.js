@@ -17,6 +17,7 @@ const card = async (p, num) => { await p.getByPlaceholder('1234 1234 1234 1234')
 const payCard = async (p, num = '4242 4242 4242 4242') => { await card(p, num); const b = p.getByRole('button', { name: /^Pay ฿/ }); if (!await b.isEnabled()) { for (const i of await p.locator('input[type=text], input:not([type])').all()) if (!(await i.inputValue())) await i.fill('ANAN TEST'); } await b.click(); await p.waitForTimeout(2500); };
 const code = async p => (await p.txt()).match(/MT-[A-Z0-9]{6}/)?.[0];
 const asOrg = async p => p.evaluate(() => localStorage.setItem('mt_role', 'organizer'));
+const lookup = async (p, c) => { await p.go('/registration/lookup'); await p.locator('#lookup-email').fill('anan@example.com'); await p.locator('#lookup-code').fill(c); await p.getByRole('button', { name: 'Look up' }).click(); await p.waitForTimeout(600); };
 (async () => {
   let J = 'R1 กรอกใบสมัคร';
   await t('R1-01', 'นักวิ่ง', J, 'หน้างานที่เปิดรับ มีปุ่มไปหน้าสมัคร', async p => {
@@ -53,15 +54,15 @@ const asOrg = async p => p.evaluate(() => localStorage.setItem('mt_role', 'organ
 
   J = 'R2 จ่ายเงิน';
   await t('R2-01', 'นักวิ่ง', J, 'จ่ายด้วยบัตรสำเร็จ: ได้รหัสยืนยันและยอดตรงกับราคาตั๋ว', async p => {
-    await fill(p); await next(p); await has(p, /Pay ฿1,800/); await payCard(p);
+    await fill(p); await next(p); await has(p, /Pay ฿1,910/); await payCard(p);
     const c = await code(p); expect(c, 'no MT- code'); await has(p, /฿1,800/);
     await shot(p, 'r-confirm');
     return 'รหัส ' + c + ' ยอด 1,800 บาท';
   });
-  await t('R2-02', 'นักวิ่ง', J, 'หน้าจ่ายเงินแสดงค่าบริการที่นักวิ่งต้องจ่ายเพิ่ม', async p => {
-    await fill(p); await next(p); const t = await p.txt();
-    if (!/service fee|system fee|processing/i.test(t)) obs('หน้าจ่ายเงินแสดงแค่ราคาตั๋ว 1,800 บาท ยังไม่มีบรรทัดค่าระบบ 25 บาทและค่ารับชำระ 5% ตามสูตรใหม่ (ยังไม่มีหน้าจอ)');
-    return 'มีบรรทัดค่าบริการ';
+  await t('R2-02', 'นักวิ่ง', J, 'เห็นค่าบริการและยอดรวมก่อนจ่าย ยอดเดียวกันบนปุ่มจ่าย ใบยืนยัน และหน้าค้นหา', async p => {
+    await fill(p); const sum = /Ticket ฿1,800 System fee ฿20 Payment processing ฿90 Total to pay ฿1,910/; await has(p, sum); await next(p); await has(p, sum); await has(p, /Pay ฿1,910/); await shot(p, 'r-fees');
+    await payCard(p); const c = await code(p); await has(p, /Paid ฿1,910/); await lookup(p, c); await has(p, /System fee ฿20 .*Total ฿1,910/);
+    return 'ตั๋ว 1,800 + ค่าระบบ 20 (คนที่ 424) + ค่ารับชำระ 90 = 1,910';
   });
   await t('R2-03', 'นักวิ่ง', J, 'บัตรถูกปฏิเสธ แล้วจ่ายใหม่ด้วยบัตรที่ผ่าน', async p => {
     await fill(p); await next(p); await payCard(p, '4000 0000 0000 0002'); await has(p, /Your card was declined/); expect(!await code(p), 'got a code after a declined card');
@@ -79,13 +80,13 @@ const asOrg = async p => p.evaluate(() => localStorage.setItem('mt_role', 'organ
   await t('R2-06', 'นักวิ่ง', J, 'จ่ายด้วย PromptPay: ต้องแนบสลิปก่อน แล้วสถานะเป็นรอตรวจ', async p => {
     await fill(p, { v: { email: 'pp@example.com', confirmEmail: 'pp@example.com', idNumber: '1100700000002' } }); await next(p);
     await p.getByRole('tab', { name: /PromptPay/ }).or(p.getByRole('button', { name: /PromptPay/ })).first().click(); await p.waitForTimeout(400);
-    await has(p, /Scan to pay ฿1,800/i); const b = p.getByRole('button', { name: /submit slip/ }); expect(await b.isDisabled(), 'submit enabled without a slip');
+    await has(p, /Scan to pay ฿1,910/i); const b = p.getByRole('button', { name: /submit slip/ }); expect(await b.isDisabled(), 'submit enabled without a slip');
     await p.locator('#pay-slip').setInputFiles(__dirname + '/slip.png'); await p.waitForTimeout(500); await b.click(); await p.waitForTimeout(800);
     const c = await code(p); expect(c, 'no code'); await has(p, /organizer will verify your payment slip/);
     return 'รหัส ' + c + ' สถานะรอผู้จัดตรวจสลิป';
   });
   await t('R2-07', 'นักวิ่ง', J, 'เวลาถือที่นั่ง 15 นาทีหมด: จ่ายไม่ได้และเริ่มใหม่ได้', async p => {
-    await p.clock.install(); await fill(p); await next(p); await has(p, /Pay ฿1,800/);
+    await p.clock.install(); await fill(p); await next(p); await has(p, /Pay ฿1,910/);
     await p.clock.fastForward('16:00'); await p.waitForTimeout(600); await has(p, /Your seat hold has expired/);
     expect(await p.getByRole('button', { name: /^Pay ฿/ }).isDisabled(), 'pay still enabled after expiry');
     const again = p.getByRole('button', { name: /Start over|Register again|Start again|Try again/i }); expect(await again.count() > 0, 'no way to start over'); await again.first().click(); await p.waitForTimeout(500); await has(p, /Runner details/);
@@ -132,7 +133,6 @@ const asOrg = async p => p.evaluate(() => localStorage.setItem('mt_role', 'organ
 
   J = 'X8 นักวิ่ง → ผู้จัด';
   const regPP = async p => { await fill(p); await next(p); await p.getByRole('tab', { name: /PromptPay/ }).or(p.getByRole('button', { name: /PromptPay/ })).first().click(); await p.waitForTimeout(300); await p.locator('#pay-slip').setInputFiles(__dirname + '/slip.png'); await p.waitForTimeout(500); await p.getByRole('button', { name: /submit slip/ }).click(); await p.waitForTimeout(800); return code(p); };
-  const lookup = async (p, c) => { await p.go('/registration/lookup'); await p.locator('#lookup-email').fill('anan@example.com'); await p.locator('#lookup-code').fill(c); await p.getByRole('button', { name: 'Look up' }).click(); await p.waitForTimeout(600); };
   await t('X8-01', 'นักวิ่ง → ผู้จัด', J, 'นักวิ่งจ่ายบัตรแล้ว: ผู้จัดเห็นในออเดอร์ รายชื่อนักวิ่ง และจำนวนที่ขายได้', async p => {
     await fill(p); await next(p); await payCard(p); const c = await code(p);
     await asOrg(p); await p.go(ORD); const t = await p.txt(); const inOrders = /Anan Test|anan@example\.com/.test(t);
@@ -176,8 +176,8 @@ const asOrg = async p => p.evaluate(() => localStorage.setItem('mt_role', 'organ
   });
   await t('X8-06', 'นักวิ่ง → ผู้จัด → แอดมิน → นักวิ่ง', J, 'คืนเงินใบสมัครจริง: นักวิ่งเห็น Refund in progress แล้วเป็น Refunded และที่นั่งกลับมาขายได้', async p => {
     await fill(p); await next(p); await payCard(p); const c = await code(p); await asOrg(p); await p.go(ORD);
-    await p.getByRole('row', { name: /Anan Test/ }).first().click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(400); await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(400);
-    await lookup(p, c); const mid = await p.txt(); await asOrg(p); await p.go(ORD); await p.getByRole('button', { name: 'Demo: runner confirms' }).click(); await p.waitForTimeout(300);
+    await p.getByRole('row', { name: /Anan Test/ }).first().click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(400); await okRefund(p); await p.waitForTimeout(400);
+    await lookup(p, c); const mid = await p.txt(); await asOrg(p); await p.go(ORD);
     await p.evaluate(() => localStorage.setItem('mt_role', 'admin')); await p.go('/organizer/admin?page=financials&view=' + encodeURIComponent('/refunds')); await p.getByRole('button', { name: 'Record refund paid' }).click(); await p.waitForTimeout(400);
     await lookup(p, c); const end = await p.txt(); const st = x => x.match(/(Confirmed|Refunded|Refund in progress|Pending refund)/)?.[0];
 expect(/Refund in progress/.test(mid) && st(end) === 'Refunded', st(mid) + ' then ' + st(end)); await p.go('/events/1/preview'); await has(p, /Spots Filled 423 \/ 600/, 'seat not released');
@@ -187,7 +187,43 @@ expect(/Refund in progress/.test(mid) && st(end) === 'Refunded', st(mid) + ' the
     await p.go(ORD); await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('mt_store')) { const s = JSON.parse(localStorage[k]); const e = s.events.find(x => x.id === '1'); e.categories.find(x => x.name === '100K Ultra').tickets.forEach(x => { x.sold = x.quantity; }); localStorage[k] = JSON.stringify(s); } });
     await p.go(ORD); await p.getByRole('row', { name: /ORD-004/ }).first().click(); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Change distance', exact: true }).click(); await p.waitForTimeout(400); await p.locator('#new-distance').click(); await p.waitForTimeout(300);
     const o = p.getByRole('option', { name: /100K/ }).first(); if (await o.getAttribute('data-disabled') !== null || await o.getAttribute('aria-disabled') === 'true') return 'เลือกไม่ได้: ' + (await o.innerText()).replace(/\s+/g, ' ');
-    await o.click(); await p.waitForTimeout(300); const b = p.getByRole('button', { name: /Create payment link/ }); expect(await b.isDisabled(), 'a full distance can still be chosen and a payment link created'); return 'ปุ่มสร้างลิงก์ปิด';
+    await o.click(); await p.waitForTimeout(300); const b = p.getByRole('button', { name: /Send payment email/ }); expect(await b.isDisabled(), 'a full distance can still be chosen and a payment link created'); return 'ปุ่มสร้างลิงก์ปิด';
+  });
+  await t('X8-07', 'แอดมิน → นักวิ่ง', J, 'แอดมินเปลี่ยนราคาและคนจ่าย: หน้าจ่ายของนักวิ่งเปลี่ยนตาม', async p => {
+    const set = async f => { await p.evaluate(() => localStorage.setItem('mt_role', 'admin')); await p.go('/organizer/admin?page=settings'); await f(); await p.waitForTimeout(400); };
+    await p.go('/'); await set(async () => { await p.getByLabel('Tier 2 fee per runner').fill('15'); }); await fill(p); await has(p, /System fee ฿15 Payment processing ฿90 Total to pay ฿1,905/);
+    await set(async () => { await p.locator('#feePayer').click(); await p.getByRole('option', { name: /Organizer/ }).click(); }); await fill(p); await has(p, /Ticket ฿1,800 Total to pay ฿1,800/); await hasNot(p, /System fee/); await next(p); await has(p, /Pay ฿1,800/);
+    return 'ค่าระบบ 15 รวม 1,905 · ผู้จัดจ่าย รวม 1,800 ไม่มีบรรทัดค่าบริการ';
+  });
+  await t('X8-08', 'นักวิ่ง → ผู้จัด → แอดมิน', J, 'ยอดในสลิปรวมค่าบริการ แต่ผู้จัดได้เฉพาะค่าตั๋ว', async p => {
+    await regPP(p); await asOrg(p); await p.go(ORD); await has(p, /฿1,910 Ticket ฿1,800 \+ fees/); await p.getByRole('button', { name: 'Approve', exact: true }).first().click(); await p.waitForTimeout(400); await p.go('/organizer/events/1/payouts'); await has(p, /6 registrations So far ฿12,400/);
+    return 'สลิป 1,910 · เข้ารอบโอน 1,800';
+  });
+  J = 'R5 สมัครจากหน้าโป่งแยง และช่องทางติดต่อ';
+  const PYT = '/events/pong-yaeng-trail-2026';
+  await t('R5-01', 'นักวิ่ง → ผู้จัด', J, 'เลือกระยะในหน้าโป่งแยง กรอกข้อมูล แล้วสมัครและจ่ายจนได้รหัส', async p => {
+    await p.go(PYT); await has(p, /820 \/ 1,000/); await p.locator('article', { hasText: 'Half Mountain' }).getByRole('link', { name: /เลือกระยะนี้/ }).click(); await p.waitForTimeout(500);
+    await has(p, /ดำเนินการต่อ · ฿2,200/); await p.locator('#pyt-fn').fill('Anan'); await p.locator('#pyt-ln').fill('Test'); await p.locator('#pyt-em').fill('pyt@example.com'); await p.locator('#pyt-ph').fill('0812345678'); await shot(p, 'r-pyt-form');
+    await p.getByRole('button', { name: /ดำเนินการต่อ/ }).click(); await p.waitForTimeout(700); await has(p, /Register — Pong Yaeng Trail 2027/); await has(p, /45K Half Mountain/);
+    for (const [k, v] of [['firstName', 'Anan'], ['lastName', 'Test'], ['email', 'pyt@example.com'], ['phone', '0812345678'], ['nationality', 'Thai']]) expect(await p.locator('#reg-' + k).inputValue() === v, k + ' not carried over');
+    for (const [k, v] of Object.entries({ dob: '1990-05-05', idNumber: '1100', confirmEmail: 'pyt@example.com', emergencyName: 'Mali', emergencyPhone: '0898765432' })) await p.locator('#reg-' + k).fill(v);
+    await sel(p, 0, /Male/); await sel(p, 1, /A|O/); await p.locator('#reg-pdpa').click(); await has(p, /Total to pay ฿2,330/); await next(p); await payCard(p); const c = await code(p); expect(c, 'no code');
+    await p.go(PYT); await has(p, /821 \/ 1,000/); await asOrg(p); await p.go(PYT.replace('/events', '/organizer/events') + '/orders'); await has(p, new RegExp(c)); await hasNot(p, /ORD-001/);
+    return 'ข้อมูลไม่ต้องกรอกซ้ำ · 2,200 + 20 + 110 = 2,330 · ที่นั่ง 820 → 821 · ผู้จัดเห็นออเดอร์ของงานนี้';
+  });
+  await t('R5-02', 'นักวิ่ง', J, 'กรอกชื่อไทยในหน้าโป่งแยง: ไปอยู่ช่องชื่อไทย และชื่ออังกฤษยังต้องกรอก', async p => {
+    await p.go(PYT); await p.locator('#pyt-fn').fill('อนันต์'); await p.locator('#pyt-ln').fill('ทดสอบ'); await p.getByRole('button', { name: /ดำเนินการต่อ/ }).click(); await p.waitForTimeout(600);
+    expect(await p.locator('#reg-firstNameTh').inputValue() === 'อนันต์' && await p.locator('#reg-firstName').inputValue() === '', 'Thai name in the wrong field'); await next(p); await has(p, /First name is required/); return 'ชื่อไทยอยู่ถูกช่อง';
+  });
+  await t('R5-03', 'นักวิ่ง', J, 'หน้าคืนเงินและเปลี่ยนระยะ: ไปถึงได้จากทุกจุด และไม่มีปุ่มให้ทำเอง', async p => {
+    const ok = async w => { await p.waitForTimeout(500); expect(/refund-policy/.test(p.url()), w + ' → ' + p.url()); await has(p, /สองเรื่องนี้ทำผ่านเว็บไม่ได้/); expect(await p.evaluate(() => scrollY) === 0, w + ' opens scrolled down'); };
+    await p.go('/'); await p.getByRole('link', { name: /Refund Policy/i }).click(); await ok('home footer'); await has(p, /แจ้งก่อนวันงานอย่างน้อย 187 วัน คืน 100% ของค่าสมัคร หักค่าดำเนินการ ฿250/); await has(p, /อย่างน้อย 77 วัน คืน 70%/); await has(p, /อย่างน้อย 16 วัน คืน 50%/); await shot(p, 'r-refund-policy', { fullPage: true });
+    expect(await p.getByRole('button', { name: /refund|คืนเงิน|change/i }).count() === 0, 'self-service button on the page');
+    await p.go('/'); await p.getByRole('link', { name: /^Contact/i }).click(); await ok('contact');
+    await p.go(PYT); await p.getByRole('link', { name: 'นโยบายคืนเงิน' }).click(); await ok('pong yaeng form');
+    await fill(p); await next(p); await payCard(p); const c = await code(p); await p.getByRole('link', { name: 'See how to contact us' }).click(); await ok('confirmation'); await lookup(p, c); await p.getByRole('link', { name: 'See how to contact us' }).click(); await ok('lookup');
+    if (/Contact details will be added before launch/.test(await p.txt())) obs('หน้านี้ไปถึงได้จาก 5 จุด แต่ยังไม่มีช่องทางติดต่อจริง รอ Joey ให้ LINE อีเมล หรือเบอร์โทร');
+    return 'ไปถึงจาก 5 จุด';
   });
   await done(__dirname + '/cases/b2.json');
 })();

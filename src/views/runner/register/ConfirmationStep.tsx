@@ -2,7 +2,9 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Event, Registration } from "@/data/mockData";
-import { fmtTHB } from "./RegisterFlow";
+import FeeSummary from "./FeeSummary";
+import ContactNote from "./ContactNote";
+import { eventPagePath } from "@/lib/runnerPaths";
 
 interface Props {
   registration: Registration;
@@ -56,7 +58,7 @@ const ConfirmationStep = ({ registration, method, event }: Props) => {
           <p className="text-muted-foreground">
             {registration.runner.firstName} {registration.runner.lastName} · {registration.runner.email}
           </p>
-          <p className="font-semibold text-foreground">{fmtTHB(registration.amount)}</p>
+          <div className="border-t border-border pt-3"><FeeSummary amount={registration.amount} fees={registration.fees} totalLabel={confirmed ? "Paid" : "Transferred"} /></div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
@@ -64,7 +66,7 @@ const ConfirmationStep = ({ registration, method, event }: Props) => {
             <Link to="/registration/lookup">Look up my registration</Link>
           </Button>
           <Button asChild>
-            <Link to={`/events/${event.id}/preview`}>Back to event</Link>
+            <Link to={eventPagePath(event.id)}>Back to event</Link>
           </Button>
         </div>
       </div>
@@ -72,6 +74,7 @@ const ConfirmationStep = ({ registration, method, event }: Props) => {
       <p className="text-center text-xs text-muted-foreground">
         Keep your code safe — you'll need it together with your email to look up this registration.
       </p>
+      <ContactNote className="text-center" />
     </div>
   );
 };

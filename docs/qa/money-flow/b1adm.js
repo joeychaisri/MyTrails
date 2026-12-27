@@ -6,8 +6,8 @@ const O = '/organizer/events/1/orders', P = '/organizer/events/1/payouts', SET =
 const as = async (p, r) => { if (!p.url().startsWith('http')) await p.go('/'); await p.evaluate(r => localStorage.setItem('mt_role', r), r); };
 const org = async (p, path) => { await as(p, 'organizer'); await p.go(path); }, adm = async (p, path) => { await as(p, 'admin'); await p.go(path); };
 const openOrder = async (p, id) => { await p.getByRole('row', { name: new RegExp(id) }).first().click(); await p.waitForTimeout(400); };
-const approveRefund = async (p, id, full) => { await openOrder(p, id); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(350); if (full) { await p.getByRole('dialog').getByText('100%', { exact: true }).click(); await p.waitForTimeout(150); } await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(400); };
-const runnerConfirms = async (p, id) => { await p.locator('li', { hasText: 'Refund · ' + id }).getByRole('button', { name: 'Demo: runner confirms' }).click(); await p.waitForTimeout(300); };
+const approveRefund = async (p, id, full) => { await openOrder(p, id); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(350); if (full) { await p.locator('#refund-100').click(); await p.waitForTimeout(150); } await okRefund(p); await p.waitForTimeout(400); };
+const runnerConfirms = async () => {}; // refunds go straight to finance since 27 Dec
 const payAll = async p => { await adm(p, RF); while (await p.getByRole('button', { name: 'Record refund paid' }).count()) { await p.getByRole('button', { name: 'Record refund paid' }).first().click(); await p.waitForTimeout(300); } };
 const approveBtn = p => p.getByRole('button', { name: /^Approve payout/ });
 const approve = async p => { await approveBtn(p).click(); await p.waitForTimeout(300); await confirm(p); };
@@ -139,7 +139,7 @@ const row = async p => (await p.getByRole('row', { name: /Doi Inthanon Trail Cha
   await t('X7-01', 'ผู้จัด → แอดมิน', J, 'คืนเงินออเดอร์ที่โอนให้ผู้จัดไปแล้ว (ORD-015): หักจากรอบถัดไป', async p => {
     await p.go(O); await openOrder(p, 'ORD-015'); await p.getByRole('button', { name: 'Refund', exact: true }).click(); await p.waitForTimeout(400);
     await has(p, /already (been )?transferred/i); await has(p, /10 Jan/);
-    await p.getByRole('button', { name: /Approve and send link/ }).click(); await p.waitForTimeout(400); await runnerConfirms(p, 'ORD-015');
+    await okRefund(p); await p.waitForTimeout(400); await runnerConfirms(p, 'ORD-015');
     await payAll(p); await has(p, /Ticket money already transferred to the organizer/);
     await p.go(CY); await has(p, /Payout to organizer this round THB 5,500\.00/);
     await org(p, P); await has(p, /Next payout ฿5,500 on 25 Jan 2027/); await has(p, /1 refund So far ฿9,340/);
@@ -169,8 +169,8 @@ const row = async p => (await p.getByRole('row', { name: /Doi Inthanon Trail Cha
     return 'ระยะเปลี่ยนเป็น 50K ยอดรอบ 10 ก.พ. ยัง 10,600 ทั้งสองฝั่ง';
   });
   await t('X7-05', 'ผู้จัด → แอดมิน', J, 'ลิงก์จ่ายส่วนต่างหมดอายุ: ไม่มีเงินเข้าบัญชีกลาง', async p => {
-    await p.go(O); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Create payment link/ }).click(); await p.waitForTimeout(500);
-    await p.getByRole('button', { name: 'Demo: link expires' }).click(); await p.waitForTimeout(300);
+    await p.go(O); await distance(p, 'ORD-004', /100K/); await p.getByRole('button', { name: /Send payment email/ }).click(); await p.waitForTimeout(500);
+    await p.locator('li', { hasText: 'Distance · ORD-004' }).getByRole('button', { name: 'Cancel' }).click(); await p.waitForTimeout(300);
     await p.go(P); await has(p, /5 registrations So far ฿10,600/); await adm(p, CY); await has(p, /5 transactions after cutoff roll into the next cycle/);
     return 'ยอดรอบ 10 ก.พ. ยัง 10,600 ทั้งสองฝั่ง';
   });
@@ -196,10 +196,10 @@ const row = async p => (await p.getByRole('row', { name: /Doi Inthanon Trail Cha
   });
   await t('X7-08', 'ผู้จัด → แอดมิน', J, 'คืนเงินหลายรายการ: แอดมินจ่ายทีละรายการ ยอดรวมถูก', async p => {
     await p.go(O); for (const id of ['ORD-001', 'ORD-003', 'ORD-004']) { await approveRefund(p, id); await runnerConfirms(p, id); }
-    await adm(p, RF); await has(p, /To pay now THB 4,060\.00 3 runners confirmed/);
+    await adm(p, RF); await has(p, /To pay now THB 4,060\.00 3 runners waiting/);
     await p.getByRole('button', { name: 'Record refund paid' }).first().click(); await p.waitForTimeout(300);
-    await has(p, /To pay now THB 2,310\.00 2 runners confirmed/); await has(p, /Paid THB 1,750\.00 1 refund completed/);
-    await p.go(CY); expect(await approveBtn(p).isDisabled(), 'still blocked while 2 refunds unpaid'); await has(p, /2 runner refunds are confirmed and not paid yet/);
+    await has(p, /To pay now THB 2,310\.00 2 runners waiting/); await has(p, /Paid THB 1,750\.00 1 refund completed/);
+    await p.go(CY); expect(await approveBtn(p).isDisabled(), 'still blocked while 2 refunds unpaid'); await has(p, /2 runner refunds are approved and not paid yet/);
     await payAll(p); await p.go(CY); expect(await approveBtn(p).isEnabled(), 'unblocked after all paid');
     await org(p, P); await has(p, /3 refunds So far ฿6,540/);
     return 'รอจ่าย 4,060 → จ่ายทีละรายการ → รอบ 10 ก.พ. เหลือ 6,540';

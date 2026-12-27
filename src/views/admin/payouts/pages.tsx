@@ -1,3 +1,4 @@
+import { bankName, refundBasis } from "@/views/organizer/event-manager/MoneyActions";
 import { useMemo, useState, useEffect } from "react";
 import { AlertTriangle, ArrowRight, Banknote, CalendarDays, CheckCircle2, CircleDot, Clock3, Download, FileText, Landmark, Lock, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -521,35 +522,32 @@ export function RepaymentsPage({ events, go, now, onAction }: { events: Schedule
 // takes the amount out of that event's balance, so its next payout is smaller.
 export function RunnerRefundsPage({ orders, onPay, go }: { orders: Order[]; onPay: (order: Order) => void; go: Go }) {
   const cases = orders.filter(o => o.refund && o.refund.status !== "cancelled");
-  const toPay = cases.filter(o => o.refund!.status === "runner_confirmed");
-  const waiting = cases.filter(o => o.refund!.status === "link_sent");
+  const toPay = cases.filter(o => o.refund!.status === "approved");
   const paid = cases.filter(o => o.refund!.status === "refunded");
   const thb = (n: number) => money(Math.round(n * 100));
   const sum = (xs: Order[]) => thb(xs.reduce((s, o) => s + o.refund!.amount, 0));
   const row = (o: Order, action?: React.ReactNode) => <tr key={o.id} className="border-b border-border align-top">
-    <td className="px-4 py-3"><p className="font-semibold">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.id} · {o.category} · paid {date(o.timestamp.slice(0, 10))}</p></td>
+    <td className="px-4 py-3"><p className="font-semibold">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.id} · {o.category} · paid {date(o.timestamp.slice(0, 10))}</p><p className="mt-1 text-xs">Pay to {bankName(o.refund!.payTo.bank)} {o.refund!.payTo.accountNumber} · {o.refund!.payTo.accountName}</p></td>
     <td className="px-4 py-3 text-xs"><p>{o.refund!.reason}</p><p className="text-muted-foreground">{o.refund!.afterPayout ? "Ticket money already transferred to the organizer" : "Ticket money still held by MyTrails"}</p></td>
-    <td className="px-4 py-3 text-right tabular-nums"><p className="font-semibold">{thb(o.refund!.amount)}</p><p className="text-xs text-muted-foreground">{o.refund!.percent}% of {thb(o.amount)}</p></td>
+    <td className="px-4 py-3 text-right tabular-nums"><p className="font-semibold">{thb(o.refund!.amount)}</p><p className="text-xs text-muted-foreground">{refundBasis(o.refund!, thb(o.amount), thb)}</p></td>
     <td className="px-4 py-3 text-right">{action}</td>
   </tr>;
   const table = (rows: React.ReactNode) => <table className="w-full min-w-[720px] text-sm">
     <thead><tr className="border-y border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><th className="px-4 py-3 font-medium">Runner</th><th className="px-4 py-3 font-medium">Approved by organizer</th><th className="px-4 py-3 text-right font-medium">Refund</th><th className="px-4 py-3" /></tr></thead>
     <tbody>{rows}</tbody></table>;
   return <div className="space-y-6">
-    <div className="grid gap-4 sm:grid-cols-3">{[
-      ["To pay now", sum(toPay), `${toPay.length} runner${toPay.length === 1 ? "" : "s"} confirmed the refund`],
-      ["Waiting for the runner", sum(waiting), `${waiting.length} link${waiting.length === 1 ? "" : "s"} sent, not confirmed yet`],
+    <div className="grid gap-4 sm:grid-cols-2">{[
+      ["To pay now", sum(toPay), `${toPay.length} runner${toPay.length === 1 ? "" : "s"} waiting for the money`],
       ["Paid", sum(paid), `${paid.length} refund${paid.length === 1 ? "" : "s"} completed`],
     ].map(([l, v, n]) => <Card key={l}><CardContent className="p-5"><p className="text-sm text-muted-foreground">{l}</p><p className="mt-2 text-2xl font-bold tabular-nums">{v}</p><p className="mt-1 text-xs text-muted-foreground">{n}</p></CardContent></Card>)}</div>
 
-    <Card><CardHeader><CardTitle>Refunds to pay</CardTitle><p className="text-sm text-muted-foreground">Doi Inthanon Trail Challenge · Trail Events Co. The organizer approved these and the runner confirmed through the link. Send the money, then record it. <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => go(`/event/${LINKED_LEDGER_EVENT_ID}`)}>Open this event's payout</button></p></CardHeader>
+    <Card><CardHeader><CardTitle>Refunds to pay</CardTitle><p className="text-sm text-muted-foreground">Doi Inthanon Trail Challenge · Trail Events Co. The runner contacted us and the organizer approved the amount. Transfer it to the runner's account, then record it. <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => go(`/event/${LINKED_LEDGER_EVENT_ID}`)}>Open this event's payout</button></p></CardHeader>
       <CardContent className="overflow-x-auto p-0">
         {toPay.length ? table(toPay.map(o => row(o, <Button size="sm" onClick={() => onPay(o)}>Record refund paid</Button>))) : <p className="flex items-center gap-2 p-6 text-sm"><CheckCircle2 className="h-4 w-4 text-success" />No refund is waiting to be paid.</p>}
       </CardContent></Card>
 
-    {waiting.length > 0 && <Card><CardHeader><CardTitle className="text-base">Waiting for the runner to confirm</CardTitle><p className="text-sm text-muted-foreground">Nothing to do yet. These do not hold the payout.</p></CardHeader><CardContent className="overflow-x-auto p-0">{table(waiting.map(o => row(o, <span className="text-xs text-muted-foreground">Link sent</span>)))}</CardContent></Card>}
     {paid.length > 0 && <Card><CardHeader><CardTitle className="text-base">Paid</CardTitle></CardHeader><CardContent className="overflow-x-auto p-0">{table(paid.map(o => row(o, <span className="text-xs font-semibold text-success">Refunded</span>)))}</CardContent></Card>}
 
-    <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">Only the event linked to the organizer sample appears here; the other events in the queue are stand-alone samples. How the money reaches the runner (back to the card, or to a bank account) is not decided yet — this page records that it was sent.</p>
+    <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">Only the event linked to the organizer sample appears here; the other events in the queue are stand-alone samples. </p>
   </div>;
 }

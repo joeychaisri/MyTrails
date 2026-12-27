@@ -1,3 +1,4 @@
+import { paidByRunner } from "@/lib/platformFee";
 import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act, RenderHookResult } from "@testing-library/react";
 import { EventsProvider, useEventsStore } from "@/contexts/EventsContext";
@@ -114,6 +115,17 @@ const mustOk = (res: ReturnType<Store["createRegistration"]>): Registration => {
 describe("Registration domain — capacity holds, payment, slip verification", () => {
   beforeEach(() => localStorage.clear());
 
+  it("fixes the service fees at checkout: tier price by position, 5% processing, paid on top of the ticket", () => {
+    const { result } = renderHook(() => useEventsStore(), { wrapper });
+    const reg = mustOk(register(result, setupEvent(result)));
+    expect(reg.fees).toEqual({ system: 25, processing: Math.round(reg.amount * 0.05), payer: "runner" });
+    expect(paidByRunner(reg)).toBe(reg.amount + 25 + Math.round(reg.amount * 0.05));
+    act(() => result.current.saveSettings({ ...result.current.settings, fee: { ...result.current.settings.fee, payer: "organizer" } }));
+    const second = mustOk(register(result, setupEvent(result), { email: "b@example.com" }));
+    expect(paidByRunner(second)).toBe(second.amount);
+    expect(reg.fees?.payer).toBe("runner"); // earlier registrations keep what they were charged
+  });
+
   it("refuses a registration for an event that has finished or is not published", () => {
     const { result } = renderHook(() => useEventsStore(), { wrapper });
     let finished!: string, unpublished!: string;
@@ -222,18 +234,18 @@ describe("Registration domain — capacity holds, payment, slip verification", (
     expect(register(result, eventId, { email: "b@example.com" }).ok).toBe(true);
   });
 
-  it("cancel with refundPct: refunded status, seat released, refundedAmount accrued", () => {
+  it("cancel with a refund amount: refunded status, seat released, refundedAmount accrued", () => {
     const { result } = renderHook(() => useEventsStore(), { wrapper });
     const eventId = setupEvent(result);
     const reg = mustOk(register(result, eventId));
     act(() => result.current.confirmRegistration(reg.id, "card"));
 
-    act(() => result.current.cancelRegistration(reg.id, 50));
+    act(() => result.current.cancelRegistration(reg.id, reg.amount / 2));
     expect(result.current.registrations.find((r) => r.id === reg.id)!.status).toBe("refunded");
     const event = result.current.events.find((e) => e.id === eventId)!;
     expect(event.sold).toBe(0);
     expect(event.categories[0].tickets[0].sold).toBe(0);
-    expect(event.refundedAmount).toBe(600); // round(1200 * 50 / 100)
+    expect(event.refundedAmount).toBe(600); // half of 1200
   });
 
   it("generated codes are unique across registrations", () => {

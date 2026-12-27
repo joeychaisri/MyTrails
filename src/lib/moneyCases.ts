@@ -5,7 +5,7 @@ import type { DistanceChangeCase, Order, OrderLogEntry, RefundCase } from "@/dat
  * kept in this browser (localStorage) so they survive a reload and so the dashboard's
  * notifications can read them. Nothing here reaches Supabase.
  */
-export const MONEY_CASES_KEY = "mytrails-money-cases-v1";
+export const MONEY_CASES_KEY = "mytrails-money-cases-v2";
 export type OrderCases = { refund?: RefundCase; distanceChange?: DistanceChangeCase; log?: OrderLogEntry[] };
 type Stored = Record<string, Record<string, OrderCases>>; // eventId → orderId → cases
 

@@ -102,6 +102,10 @@ export function runnerCharge(ticketPrice: number, position: number, policy: Plat
   return { ticket: ticketPrice, systemFee, processingFee, total: ticketPrice + fees, nonRefundable: fees };
 }
 
+/** What the runner pays in total for a registration: ticket plus the fees fixed at checkout. */
+export const paidByRunner = (r: { amount: number; fees?: { system: number; processing: number; payer: FeePayer } }): number =>
+  r.amount + (r.fees?.payer === "runner" ? r.fees.system + r.fees.processing : 0);
+
 export interface EventFeeEstimate {
   runners: number;
   ticketRevenue: number;

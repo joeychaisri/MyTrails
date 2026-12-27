@@ -34,7 +34,7 @@ describe("approval flow — seed coverage", () => {
     // The demo organizer (org1) is the one you can log in as; their events are
     // exactly what the organizer dashboard shows AND a subset of what admin sees.
     const org1Events = allEvents.filter((e) => e.organizerId === "org1");
-    expect(org1Events.length).toBe(6);
+    expect(org1Events.length).toBe(7); // six demo events + Pong Yaeng Trail
     const statuses = new Set(org1Events.map((e) => e.status));
     // org1 alone spans the full lifecycle, so the flow demos end-to-end for one tenant.
     ["live", "pending_review", "scheduled", "rejected", "draft"].forEach((s) =>

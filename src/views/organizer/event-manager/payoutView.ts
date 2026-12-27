@@ -1,7 +1,7 @@
 import type { Order } from "@/data/mockData";
 import { eventCalculation, payoutPreview } from "@/lib/payout-scheduled/calculation";
 import type { ScheduledCycle, ScheduledEvent, ScheduledTransaction } from "@/lib/payout-scheduled/types";
-import { refundsAwaitingFinance, refundsAwaitingRunner } from "@/lib/linkedEvent";
+import { refundsAwaitingFinance } from "@/lib/linkedEvent";
 import { roundFor, toDateOnly, type RoundsResult } from "@/lib/payoutRounds";
 import { perHeadForRunner, processingFeeFor, type PlatformFeePolicy } from "@/lib/platformFee";
 
@@ -101,8 +101,8 @@ export function fromLedger(event: ScheduledEvent, now: string, orders: Order[]):
     if (t.kind === "repayment") r.refunds.push({ id: t.id, label: "Your repayment to MyTrails", amount: -baht(t.amountSatang) });
   }
   // Refunds you approved that have not been paid to the runner yet: reserved in the round open today.
-  const pending = [...refundsAwaitingRunner(orders), ...refundsAwaitingFinance(orders)];
-  for (const o of pending) roundAt(today).refunds.push({ id: `pending-${o.id}`, label: `Refund · order ${o.id} · ${o.refund!.status === "link_sent" ? "waiting for the runner" : "being paid by MyTrails"}`, amount: o.refund!.amount, pending: true });
+  const pending = refundsAwaitingFinance(orders);
+  for (const o of pending) roundAt(today).refunds.push({ id: `pending-${o.id}`, label: `Refund · order ${o.id} · being paid by MyTrails`, amount: o.refund!.amount, pending: true });
   if (!event.closed && !event.eventEnded) roundAt(today);
 
   // What is left for the rounds still to come = the money MyTrails holds today, less what the

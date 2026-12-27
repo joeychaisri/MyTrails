@@ -11,7 +11,8 @@ import { dataSource } from "@/lib/dataSource";
 import { loadCases } from "@/lib/moneyCases";
 import { getSupabase } from "@/lib/supabaseClient";
 import { rpcLookupRegistration } from "@/lib/supabaseAdapter";
-import { fmtTHB } from "./RegisterFlow";
+import FeeSummary from "./FeeSummary";
+import ContactNote from "./ContactNote";
 
 // Runner-facing copy + badge style per registration status (same badge pattern
 // as components/StatusBadge, which is EventStatus-only so not reused directly).
@@ -52,7 +53,7 @@ const LookupPage = () => {
   const ticket = category?.tickets.find((t) => t.id === registration?.ticketId);
   // An approved refund that finance has not paid yet is kept with the organizer's order cases.
   const refundCase = registration?.status === "confirmed" ? loadCases(registration.eventId)[registration.code]?.refund : undefined;
-  const refunding = refundCase && (refundCase.status === "link_sent" || refundCase.status === "runner_confirmed");
+  const refunding = refundCase?.status === "approved";
   const status = registration
     ? refunding ? { label: "Refund in progress", className: "bg-warning text-warning-foreground" } : STATUS_COPY[registration.status]
     : undefined;
@@ -155,8 +156,9 @@ const LookupPage = () => {
               <p className="text-muted-foreground">
                 {registration.runner.firstName} {registration.runner.lastName}
               </p>
-              <p className="font-semibold text-foreground">{fmtTHB(registration.amount)}</p>
+              <div className="border-t border-border pt-3"><FeeSummary amount={registration.amount} fees={registration.fees} totalLabel="Total" /></div>
             </div>
+            <ContactNote />
           </div>
         )}
       </main>

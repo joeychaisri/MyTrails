@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Event, Registration, RunnerInfo, mockEvents } from "@/data/mockData";
+import { policyForEvent, runnerCharge } from "@/lib/platformFee";
 import { eventPhase, ticketWindowState } from "@/lib/eventPhase";
 import {
   AdminOrganizer,
@@ -34,7 +35,7 @@ import { useAuth } from "@/contexts/AuthContext";
 // and so on. Still mock (in-memory + localStorage) — no backend.
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY = "mt_store_v12"; // v12: live sample events moved to 2027 so a runner can register
+const STORAGE_KEY = "mt_store_v13"; // v13: Pong Yaeng Trail added as a real event; registrations carry their service fees
 
 interface StoreShape {
   events: Event[];
@@ -232,7 +233,7 @@ interface EventsContextType {
   confirmRegistration: (id: string, method: "card" | "promptpay", slipDataUrl?: string) => void; // card → confirmed; promptpay → awaiting_verification
   failRegistration: (id: string) => void;
   verifySlip: (id: string, approve: boolean) => void; // organizer action on a promptpay slip
-  cancelRegistration: (id: string, refundPct: number) => void;
+  cancelRegistration: (id: string, refundThb: number) => void;
   expireStaleRegistrations: (now?: Date) => void; // pending_payment past expiresAt → expired
   // Wipe any locally-persisted state and reseed from the mock data.
   resetStore: () => void;
@@ -511,6 +512,7 @@ export const EventsProvider = ({ children }: { children: ReactNode }) => {
         return { ok: false, reason: "sold_out" };
 
       const code = generateCode(new Set(store.registrations.map((r) => r.code)));
+      const charge = runnerCharge(ticket.price, event.sold + 1, policyForEvent(store.settings.fee, event.feeTiersOverride));
       const registration: Registration = {
         id: `reg-${Date.now()}-${code.slice(3)}`,
         code,
@@ -518,6 +520,7 @@ export const EventsProvider = ({ children }: { children: ReactNode }) => {
         categoryId: input.categoryId,
         ticketId: input.ticketId,
         amount: ticket.price,
+        fees: { system: charge.systemFee, processing: charge.processingFee, payer: store.settings.fee.payer },
         status: "pending_payment",
         createdAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + HOLD_MINUTES * 60 * 1000).toISOString(),
@@ -572,13 +575,13 @@ export const EventsProvider = ({ children }: { children: ReactNode }) => {
       });
       remote(async (client) => must(await client.rpc("verify_slip", { p_id: id, p_approve: approve })));
     },
-    // Cancel a confirmed registration: seat released, refundPct% of the amount
+    // Cancel a confirmed registration: seat released, refundThb
     // accrues to the event's refundedAmount (feeds eventFinance).
-    cancelRegistration: (id, refundPct) => {
+    cancelRegistration: (id, refundThb) => {
       setStore((s) => {
         const reg = s.registrations.find((r) => r.id === id);
         if (!reg || reg.status !== "confirmed") return s;
-        const refund = Math.round((reg.amount * refundPct) / 100);
+        const refund = Math.min(reg.amount, refundThb);
         let next: StoreShape = {
           ...s,
           registrations: s.registrations.map((r) => (r.id === id ? { ...r, status: "refunded" } : r)),
@@ -601,7 +604,7 @@ export const EventsProvider = ({ children }: { children: ReactNode }) => {
         const ticket = event?.categories
           .find((c) => c.id === reg.categoryId)
           ?.tickets.find((t) => t.id === reg.ticketId);
-        const refund = Math.round((reg.amount * refundPct) / 100);
+        const refund = Math.min(reg.amount, refundThb);
         remote(async (client) => {
           must(await client.from("registrations").update({ status: "refunded" }).eq("id", id));
           if (ticket) must(await client.from("tickets").update({ sold: ticket.sold - 1 }).eq("id", reg.ticketId));
